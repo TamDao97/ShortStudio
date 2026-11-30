@@ -9,7 +9,7 @@ from . import ffmpeg
 from . import settings as settings_mod
 from .errors import UserError
 from .paths import WORK
-from .steps import download, ollama, render, subtitles, transcribe, translate, tts
+from .steps import download, ollama, render, subtitles, textband, transcribe, translate, tts
 
 # (khóa, nhãn, trọng số tiến độ)
 STAGES = [
@@ -189,15 +189,36 @@ def run(job: dict, ctx) -> str:
                                                       total=media["duration"], wd=wd, on_progress=ctx.progress,
                                                       cancel=ctx.cancel, log=ctx.log)
 
-    # ---------- 5. Phụ đề + xuất video ----------
+    # ---------- 5. Tìm phụ đề gốc trên hình + phụ đề Việt + xuất video ----------
     ctx.stage("render")
+    detected = None
+    if o.get("cover_orig_subs") and o.get("cover_mode", "auto") == "auto":
+        tb_file = wd / "textband.json"
+        if tb_file.exists():
+            detected = json.loads(tb_file.read_text("utf-8"))
+        else:
+            ctx.update(stage_label="Tìm phụ đề gốc trên hình")
+            ctx.log("Đang tìm vị trí phụ đề gốc trên hình (OCR)…")
+            try:
+                detected = textband.find(src, media["duration"], segs, ctx.log, cancel=ctx.cancel)
+                tb_file.write_text(json.dumps(detected), "utf-8")
+            except Exception as e:  # OCR lỗi thì vẫn xuất video, chỉ không làm mờ
+                ctx.log(f"Không tìm được vị trí phụ đề gốc: {e}")
+            if not detected:
+                ctx.log("Không thấy phụ đề in sẵn trên hình → không làm mờ")
+    cover = render.cover_band(o, detected)
+
     ass_name = None
     if o["subtitles"] and segs:
         W, H = render.output_size(media, o["frame"])
-        n = subtitles.write_ass(wd / "subs.ass", segs, placements, W, H, o, total=media["duration"])
+        bottom_px = None
+        if cover and o.get("sub_on_cover", True):
+            bottom_px = render.map_y(cover["y"] + cover["h"], media, o["frame"])
+        n = subtitles.write_ass(wd / "subs.ass", segs, placements, W, H, o, total=media["duration"],
+                                bottom_px=bottom_px)
         ass_name = "subs.ass" if n else None
     tmp = wd / "render.mp4"
-    render.render(src, media, o, s, wd, voice_wav, ass_name, tmp, on_progress=ctx.progress,
+    render.render(src, media, o, s, wd, voice_wav, ass_name, tmp, cover=cover, on_progress=ctx.progress,
                   cancel=ctx.cancel, log=ctx.log)
 
     prev = (job.get("output") or {}).get("video")

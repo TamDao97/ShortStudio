@@ -190,9 +190,9 @@ def job_restart(jid: str):
 
 
 @app.post("/api/jobs/{jid}/rerender")
-def job_rerender(jid: str):
+def job_rerender(jid: str, body: dict | None = Body(None)):
     _job_or_404(jid)
-    return {"ok": manager.rerender(jid)}
+    return {"ok": manager.rerender(jid, options=(body or {}).get("options"))}
 
 
 @app.post("/api/jobs/{jid}/segments")

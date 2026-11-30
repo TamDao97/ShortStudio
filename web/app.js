@@ -76,8 +76,8 @@ function refreshForm() {
     out.textContent = `${out.dataset.sign && v > 0 ? "+" : ""}${v}${out.dataset.unit || ""}`;
   }
   for (const el of $$("[data-show-if]")) {
-    const v = o[el.dataset.showIf];
-    el.hidden = !v;
+    const [key, want] = el.dataset.showIf.split("=");
+    el.hidden = want === undefined ? !o[key] : String(o[key]) !== want;
   }
   for (const kind of ["logo", "music"]) {
     const name = $(`#${kind}Name`);
@@ -407,6 +407,15 @@ $("#jmCopyPost").addEventListener("click", async () => {
   toast("Đã sao chép — dán vào TikTok / Facebook khi đăng", "ok");
 });
 $("#jmReveal").addEventListener("click", () => api(`/api/jobs/${openJobId}/reveal`, { method: "POST" }));
+
+$("#jmRerenderOpts").addEventListener("click", async () => {
+  try {
+    await api(`/api/jobs/${openJobId}/rerender`, { method: "POST", json: { options: readOptions() } });
+    toast("Đang xuất lại với tùy chọn mới…", "ok");
+    closeModals();
+    refreshJobs();
+  } catch (err) { toast(err.message, "error"); }
+});
 
 $("#jmRerender").addEventListener("click", async () => {
   const segments = $$("#jmSegs .seg").map((el) => ({ id: Number(el.dataset.id), text: $("textarea", el).value }));

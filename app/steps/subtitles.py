@@ -48,10 +48,14 @@ def _chunks(text: str, max_chars: int) -> list[str]:
     return out
 
 
-def write_ass(path: Path, segs: list[dict], placements: list | None, W: int, H: int, o: dict, total: float):
+def write_ass(path: Path, segs: list[dict], placements: list | None, W: int, H: int, o: dict, total: float,
+              bottom_px: float | None = None):
     st = STYLES.get(o.get("sub_style"), STYLES["white_outline"])
     size = max(20, int(o.get("sub_size", 64) * H / 1920))
     margin_v = int(H * o.get("sub_margin", 22) / 100)
+    if bottom_px is not None:
+        # đặt mép dưới phụ đề Việt trùng mép dưới dải phụ đề gốc đã làm mờ
+        margin_v = int(min(max(H - bottom_px, H * 0.03), H * 0.7))
     margin_lr = int(W * 0.08)
     font = (o.get("sub_font") or "Arial").replace(",", " ")
     outline = max(1.0, size * st["ow"])

@@ -15,6 +15,29 @@ def output_size(media: dict, frame: str) -> tuple[int, int]:
     return int(w * f) // 2 * 2, int(h * f) // 2 * 2
 
 
+def map_y(frac: float, media: dict, frame: str) -> float:
+    """Đổi vị trí dọc (tỉ lệ 0..1 trên video gốc) sang pixel trên video xuất ra."""
+    W, H = output_size(media, frame)
+    w, h = media["width"] or W, media["height"] or H
+    if frame == "crop":
+        s = max(W / w, H / h)
+        return frac * h * s - (h * s - H) / 2
+    if frame == "fill_blur":
+        s = min(W / w, H / h)
+        return (H - h * s) / 2 + frac * h * s
+    return frac * H
+
+
+def cover_band(o: dict, detected: dict | None) -> dict | None:
+    """Dải cần làm mờ (tỉ lệ trên video gốc): tự tìm, hoặc theo thanh trượt nếu chọn chỉnh tay."""
+    if not o.get("cover_orig_subs"):
+        return None
+    if o.get("cover_mode", "auto") == "auto":
+        return detected
+    h = max(0.02, min(0.5, o.get("cover_h", 14) / 100))
+    return {"y": max(0.0, min(1.0 - h, o.get("cover_y", 74) / 100)), "h": h}
+
+
 def _fontsdir_rel(wd: Path) -> str:
     try:
         rel = os.path.relpath(FONTS, wd)
@@ -24,7 +47,7 @@ def _fontsdir_rel(wd: Path) -> str:
 
 
 def render(src: Path, media: dict, o: dict, s: dict, wd: Path, voice_wav: Path | None, ass_name: str | None,
-           out: Path, *, on_progress, cancel, log):
+           out: Path, *, cover: dict | None = None, on_progress, cancel, log):
     W, H = output_size(media, o.get("frame", "fill_blur"))
     dur = media["duration"]
     fps = media.get("fps") or 30
@@ -35,16 +58,21 @@ def render(src: Path, media: dict, o: dict, s: dict, wd: Path, voice_wav: Path |
     chains = []
     cur = "[0:v]"
 
-    # 1) Làm mờ vùng phụ đề gốc (tọa độ theo video nguồn)
-    if o.get("cover_orig_subs"):
-        h = max(0.02, min(0.5, o.get("cover_h", 14) / 100))
-        y = max(0.0, min(1.0 - h, o.get("cover_y", 74) / 100))
+    # 1) Làm mờ dải phụ đề gốc (tọa độ theo video nguồn). Thu nhỏ 12 lần rồi phóng lại → chữ không thể đọc được.
+    if cover:
+        sw, sh = int(media["width"]) // 2 * 2, int(media["height"]) // 2 * 2
+        by = int(sh * cover["y"]) // 2 * 2
+        bh = min(max(8, int(sh * cover["h"]) // 2 * 2), sh - by)
+        bx = int(sw * cover.get("x", 0.0)) // 2 * 2
+        bw = min(max(16, int(sw * cover.get("w", 1.0)) // 2 * 2), sw - bx)
         chains.append(
             f"{cur}split=2[cv0][cv1];"
-            f"[cv1]crop=iw:trunc(ih*{h:.4f}/2)*2:0:trunc(ih*{y:.4f}/2)*2,gblur=sigma=22[cvb];"
-            f"[cv0][cvb]overlay=0:trunc(main_h*{y:.4f}/2)*2[vcov]"
+            f"[cv1]crop={bw}:{bh}:{bx}:{by},scale={max(2, bw // 12)}:{max(2, bh // 12)}:flags=area,"
+            f"scale={bw}:{bh}:flags=bicubic,gblur=sigma=6[cvb];"
+            f"[cv0][cvb]overlay={bx}:{by}[vcov]"
         )
         cur = "[vcov]"
+        log(f"Làm mờ phụ đề gốc ở {cover['y'] * 100:.0f}–{(cover['y'] + cover['h']) * 100:.0f}% chiều cao")
 
     # 2) Khung hình
     frame = o.get("frame", "fill_blur")

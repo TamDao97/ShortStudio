@@ -168,12 +168,22 @@ class JobManager:
         """Làm lại từ đầu (giữ video gốc đã tải)."""
         self.cancel(jid)
         wd = pipeline.work_dir(jid)
-        for name in ("transcript.json", "segments.json", "voice.wav", "subs.ass", "render.mp4"):
+        for name in ("transcript.json", "segments.json", "voice.wav", "subs.ass", "render.mp4", "textband.json"):
             (wd / name).unlink(missing_ok=True)
         return self._requeue(jid, meta=None, approved=False)
 
-    def rerender(self, jid):
-        """Xuất lại video sau khi sửa phụ đề (hoặc duyệt)."""
+    # Tùy chọn chỉ ảnh hưởng tới bước nhận dạng/dịch — không đổi khi xuất lại (phụ đề đã dịch được giữ nguyên)
+    _FIXED_ON_RERENDER = ("source_lang", "translate", "auto_meta")
+
+    def rerender(self, jid, options: dict | None = None):
+        """Xuất lại video sau khi sửa phụ đề / duyệt; có thể kèm tùy chọn mới (phụ đề, giọng, khung, làm mờ…)."""
+        if options:
+            with self.lock:
+                j = self.jobs.get(jid)
+                if j and j["status"] not in ("queued", "running"):
+                    new = {k: v for k, v in options.items() if k not in self._FIXED_ON_RERENDER}
+                    j["options"] = {**(j.get("options") or {}), **new}
+                    self._dirty = True
         return self._requeue(jid, approved=True)
 
     def cancel(self, jid):

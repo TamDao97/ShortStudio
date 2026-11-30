@@ -78,9 +78,18 @@
       </div>
       <label class="check"><input type="checkbox" data-opt="cover_orig_subs"> Làm mờ phụ đề gốc có sẵn trong video (chữ Trung…)</label>
       <div data-show-if="cover_orig_subs" class="sub-block">
-        <label class="field range"><span>Vị trí vùng làm mờ (từ trên xuống) <output data-for="cover_y" data-unit="%"></output></span><input type="range" min="0" max="95" data-opt="cover_y"></label>
-        <label class="field range"><span>Chiều cao vùng làm mờ <output data-for="cover_h" data-unit="%"></output></span><input type="range" min="4" max="40" data-opt="cover_h"></label>
-        <div class="cover-preview" id="coverPreview"><div class="cover-band"></div><div class="cover-text">vùng làm mờ</div></div>
+        <label class="field"><span>Vị trí phụ đề gốc</span>
+          <select data-opt="cover_mode">
+            <option value="auto">Tự tìm bằng nhận dạng chữ (khuyên dùng)</option>
+            <option value="manual">Tự chỉnh bằng thanh trượt</option>
+          </select>
+        </label>
+        <div data-show-if="cover_mode=manual">
+          <label class="field range"><span>Vị trí vùng làm mờ (từ trên xuống) <output data-for="cover_y" data-unit="%"></output></span><input type="range" min="0" max="95" data-opt="cover_y"></label>
+          <label class="field range"><span>Chiều cao vùng làm mờ <output data-for="cover_h" data-unit="%"></output></span><input type="range" min="2" max="40" data-opt="cover_h"></label>
+          <div class="cover-preview" id="coverPreview"><div class="cover-band"></div><div class="cover-text">vùng làm mờ</div></div>
+        </div>
+        <label class="check"><input type="checkbox" data-opt="sub_on_cover"> Đặt phụ đề Việt vào đúng chỗ phụ đề gốc</label>
       </div>
       <label class="check"><input type="checkbox" data-opt="review"> Dừng lại cho tôi duyệt / sửa phụ đề trước khi xuất</label>
     </details>
@@ -204,6 +213,9 @@
           <div class="row-btns">
             <button class="btn primary small" id="jmCopyPost">📋 Sao chép nội dung đăng</button>
             <button class="btn ghost small" id="jmReveal">📂 Mở thư mục</button>
+          </div>
+          <div class="row-btns">
+            <button class="btn ghost small" id="jmRerenderOpts" title="Áp dụng tùy chọn đang chọn ở cột trái (phụ đề, làm mờ chữ gốc, giọng đọc, khung hình, logo, nhạc) rồi xuất lại. Không dịch lại.">↻ Xuất lại với tùy chọn đang chọn bên trái</button>
           </div>
           <div class="source-line" id="jmSource"></div>
         </div>

@@ -18,9 +18,11 @@ DEFAULT_OPTIONS = {
     "sub_font": "Arial",
     "sub_size": 64,              # cỡ chữ quy đổi theo chiều cao 1920
     "sub_margin": 22,            # % cách đáy
-    "cover_orig_subs": False,    # làm mờ vùng phụ đề gốc
-    "cover_y": 74,               # % từ trên xuống
-    "cover_h": 14,               # % chiều cao
+    "cover_orig_subs": True,     # làm mờ phụ đề gốc in sẵn trên hình
+    "cover_mode": "auto",        # auto = tự tìm bằng OCR | manual = theo cover_y / cover_h
+    "cover_y": 74,               # % từ trên xuống (chế độ chỉnh tay)
+    "cover_h": 14,               # % chiều cao (chế độ chỉnh tay)
+    "sub_on_cover": True,        # đặt phụ đề Việt vào đúng chỗ phụ đề gốc
     "review": False,             # dừng lại để duyệt phụ đề trước khi xuất
     "dub": True,
     "voice": "vi-VN-HoaiMyNeural",

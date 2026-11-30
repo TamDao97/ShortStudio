@@ -34,12 +34,12 @@ Google Cloud Translation là tùy chọn trả phí, không bắt buộc.
 | **Dịch sang tiếng Việt** | Mặc định **AI miễn phí Qwen3 8B** (qua Ollama). Tùy chọn: Claude AI, Google Cloud Translation, hoặc không dịch. Câu dịch còn sót chữ Trung/Nhật/Hàn được tự dịch lại. |
 | **Lồng tiếng** | Giọng AI tiếng Việt (Hoài My — nữ, Nam Minh — nam), tự khớp thời gian với lời gốc, tự tăng tốc nhẹ câu dài. Tiếng gốc (nhạc, tiếng động) được giữ ở mức nhỏ. |
 | **Phụ đề** | 4 kiểu chữ, chỉnh cỡ chữ / vị trí, tự ngắt câu dài thành tối đa 2 dòng. |
-| **Làm mờ chữ gốc** | Làm mờ dải phụ đề tiếng nước ngoài in sẵn trong video. |
+| **Làm mờ chữ gốc** | **Tự tìm vị trí phụ đề in sẵn trên hình** bằng nhận dạng chữ (OCR, chạy trên máy), làm mờ đúng vùng chữ rồi đặt phụ đề Việt đè lên đúng chỗ đó. Phân biệt được phụ đề (chữ đổi theo lời nói) với tiêu đề/logo/đồng hồ (chữ đứng yên hoặc nằm ở góc). Có chế độ chỉnh tay bằng thanh trượt. |
 | **Khung hình** | 9:16 nền mờ (khuyên dùng cho video ngang), 9:16 cắt giữa, hoặc giữ nguyên. |
 | **Thương hiệu** | Chèn logo (vị trí, kích thước, độ trong) và nhạc nền lặp lại. |
 | **Âm thanh** | Chuẩn hóa âm lượng −14 LUFS (mức khuyến nghị cho mạng xã hội). |
 | **Nội dung đăng** | AI viết tiêu đề, mô tả, hashtag (hashtag không dấu) + dòng ghi nguồn video gốc. Sao chép 1 chạm. |
-| **Duyệt & sửa** | Tùy chọn dừng lại cho bạn sửa phụ đề trước khi xuất; sửa xong xuất lại chỉ mất vài giây. |
+| **Duyệt & sửa** | Tùy chọn dừng lại cho bạn sửa phụ đề trước khi xuất; sửa xong xuất lại chỉ mất vài giây. Video đã làm có thể **xuất lại với tùy chọn mới** (kiểu phụ đề, làm mờ, giọng, khung hình, logo…) mà không phải dịch lại. |
 | **Hàng đợi** | Xử lý lần lượt nhiều video, có tiến độ %, hủy, thử lại, nhật ký chi tiết. Tắt tool mở lại vẫn chạy tiếp. Cảnh báo link đã từng làm. |
 
 **Đầu ra** (thư mục `output\<ngày>\`): video MP4 1080×1920, H.264 + AAC 192 kbps, ảnh bìa `.jpg`,
@@ -85,6 +85,8 @@ Nhấp đúp **`ChayTool.bat`** hoặc biểu tượng **ShortStudio** ngoài De
    - **📋 Sao chép nội dung đăng** rồi dán khi đăng TikTok / Facebook;
    - **📂 Mở thư mục** để lấy file video.
 5. Câu dịch chưa ưng: tab **Phụ đề** → sửa câu tiếng Việt (xóa trắng = bỏ câu) → **Lưu & xuất lại video**.
+6. Muốn đổi kiểu phụ đề, làm mờ, giọng đọc, khung hình… cho video **đã làm xong**: chỉnh tùy chọn ở cột trái →
+   mở video → **↻ Xuất lại với tùy chọn đang chọn bên trái** (không dịch lại, chỉ mất vài giây).
 
 ### Mẹo
 - Bật **"Dừng lại cho tôi duyệt / sửa phụ đề"** khi cần chất lượng cao nhất: tool dịch xong sẽ chờ bạn duyệt
@@ -101,7 +103,9 @@ Nhấp đúp **`ChayTool.bat`** hoặc biểu tượng **ShortStudio** ngoài De
 | Dịch & phụ đề | Ngôn ngữ gốc | Tự nhận diện |
 | | Dịch bằng | AI miễn phí (Ollama) |
 | | Chèn phụ đề / kiểu chữ / font / cỡ chữ / cách đáy | Bật / Trắng viền đen / Arial / 64 / 22% |
-| | Làm mờ phụ đề gốc (vị trí, chiều cao vùng) | Tắt (74%, 14%) |
+| | Làm mờ phụ đề gốc | Bật |
+| | Vị trí phụ đề gốc: tự tìm bằng nhận dạng chữ · tự chỉnh bằng thanh trượt (vị trí, chiều cao) | Tự tìm |
+| | Đặt phụ đề Việt vào đúng chỗ phụ đề gốc (khi bật, bỏ qua "khoảng cách tới đáy") | Bật |
 | | Dừng lại để duyệt phụ đề | Tắt |
 | Lồng tiếng | Lồng tiếng / giọng / tốc độ đọc | Bật / Hoài My / +10% |
 | | Âm lượng tiếng gốc khi lồng tiếng | 15% |
@@ -147,6 +151,7 @@ API key được lưu trong `data\settings.json` trên máy bạn — **đừng 
 | Dịch & viết nội dung | Ollama + Qwen3 8B (Apache 2.0) · tùy chọn Claude API (SDK `anthropic`) · Google Cloud Translation v2 | Máy / Internet |
 | Lồng tiếng | edge-tts (giọng `vi-VN-HoaiMyNeural`, `vi-VN-NamMinhNeural`) | Internet |
 | Ghép track giọng đọc | NumPy | Máy |
+| Tìm phụ đề in sẵn trên hình | RapidOCR (mô hình PP-OCR, chạy bằng ONNX Runtime) | Máy |
 | Phụ đề | Định dạng ASS, dựng bằng libass trong FFmpeg | Máy |
 | Dựng & nén video | FFmpeg 9.1 (libx264, AAC, loudnorm, gblur, overlay…) | Máy |
 | Cài đặt tự động | winget (Python, FFmpeg, Ollama) | Máy |
@@ -178,6 +183,7 @@ ShortStudio\
 │     ├─ translate.py    dịch + viết tiêu đề/mô tả/hashtag
 │     ├─ ollama.py       kết nối AI miễn phí trên máy
 │     ├─ tts.py          lồng tiếng, ghép track giọng đọc
+│     ├─ textband.py     tự tìm vị trí phụ đề in sẵn trên hình (OCR)
 │     ├─ subtitles.py    tạo phụ đề .ass
 │     └─ render.py       dựng video cuối bằng FFmpeg
 ├─ web\                  giao diện: index.html, style.css, app.js
@@ -209,8 +215,10 @@ Link / file
    + viết tiêu đề, mô tả, hashtag
    ── (dừng ở đây nếu bật "duyệt phụ đề") ──
 4. Edge TTS từng câu → ghép khớp thời gian ────────► tts\*.mp3, voice.wav
-5. Tạo phụ đề theo thời điểm giọng đọc ────────────► subs.ass
-6. FFmpeg: làm mờ chữ gốc → khung 9:16 → logo → phụ đề
+5. OCR ~12 khung hình lúc có lời thoại → tìm dải phụ đề gốc ► textband.json
+6. Tạo phụ đề Việt theo thời điểm giọng đọc,
+   đặt đè lên dải phụ đề gốc ─────────────────────► subs.ass
+7. FFmpeg: làm mờ dải phụ đề gốc → khung 9:16 → logo → phụ đề Việt
           trộn tiếng gốc + giọng đọc + nhạc nền → loudnorm −14 LUFS
           → H.264 / AAC ───────────────────────────► output\<ngày>\<tiêu đề>.mp4 (+ .jpg, .txt)
 ```
@@ -233,6 +241,7 @@ Link / file
 | Dịch bằng Qwen3 8B (lần đầu có nạp mô hình) | ~35 s |
 | Viết tiêu đề, mô tả, hashtag | ~20 s |
 | Lồng tiếng (phụ thuộc mạng) | ~6–45 s |
+| Tìm phụ đề gốc trên hình (OCR) | ~3–5 s |
 | Dựng & xuất video | ~5–10 s |
 | **Tổng** | **~1,5–2 phút** |
 
@@ -251,6 +260,8 @@ Video dài hơn thì thời gian tăng gần tỉ lệ thuận. Dùng Claude tha
 | Không tải được link khác | Thêm cookies.txt trong Cài đặt, hoặc tải video về máy rồi kéo thả. |
 | Câu dịch chưa sát nghĩa | Sửa ở tab **Phụ đề** → **Lưu & xuất lại**; hoặc bật chế độ duyệt; hoặc đổi sang Qwen3 14B / Claude. |
 | Phụ đề lỗi font | Chọn font có sẵn trong Windows (Arial, Segoe UI, Tahoma…) hoặc chép file font vào thư mục `fonts\`. |
+| Chữ gốc vẫn lộ ra / làm mờ sai chỗ | Xem **Nhật ký**: dòng "Tìm thấy phụ đề gốc ở …%" cho biết vùng tool tìm được. Nếu sai, chọn **Vị trí phụ đề gốc → Tự chỉnh**, kéo thanh trượt, rồi **↻ Xuất lại với tùy chọn đang chọn bên trái**. |
+| "Không thấy phụ đề in sẵn trên hình" | Video không có phụ đề gốc, hoặc chữ quá nhỏ / nằm lệch góc. Dùng chế độ **Tự chỉnh** nếu thật sự có chữ cần che. |
 | Sửa code xong mà tool vẫn chạy như cũ | Đóng cửa sổ đen và mở lại tool (máy chủ chỉ nạp code lúc khởi động). |
 | "ShortStudio đang chạy sẵn" | Tool đã mở ở cửa sổ khác; trình duyệt sẽ tự mở trang của tool. |
 | Thiếu FFmpeg | Chạy `CaiDat.bat`, hoặc khai báo đường dẫn FFmpeg trong `data\settings.json` (`ffmpeg_path`). |
@@ -262,7 +273,9 @@ Video dài hơn thì thời gian tăng gần tỉ lệ thuận. Dùng Claude tha
 **Giới hạn hiện tại**
 - **Douyin:** yt-dlp không còn tải được Douyin (API của Douyin cần chữ ký chống bot), kể cả khi có cookies hợp lệ.
   Tool không vượt qua lớp bảo vệ này — hãy lưu video bằng tính năng tải của Douyin rồi kéo thả vào tool.
-- Video **không có lời thoại** (chỉ có chữ trên hình) sẽ không có phụ đề/lồng tiếng — tool chưa đọc chữ trên hình (OCR).
+- Video **không có lời thoại** (chỉ có chữ trên hình) sẽ không có phụ đề/lồng tiếng — tool mới dùng OCR để tìm
+  và che chữ gốc, chưa dịch chữ trên hình.
+- Tự tìm phụ đề gốc giả định phụ đề **nằm ngang, căn giữa** — phụ đề đặt lệch góc hoặc chạy dọc cần chỉnh tay.
 - Bản dịch của Qwen3 dùng tốt nhưng đôi khi chưa sát nghĩa; nên xem lại phụ đề với nội dung quan trọng.
 - Video được xử lý **lần lượt từng cái** (CPU là nút thắt).
 - Lồng tiếng cần Internet (Edge TTS).
@@ -299,7 +312,7 @@ cd <thư mục ShortStudio>
 | GET | `/api/tts-preview` | Nghe thử giọng đọc |
 | GET / POST | `/api/jobs` | Danh sách / tạo công việc (`{sources, options}`) |
 | GET | `/api/jobs/{id}` | Chi tiết: phụ đề, nhật ký, nội dung đăng |
-| POST | `/api/jobs/{id}/cancel` · `retry` · `restart` · `rerender` | Hủy · thử lại · làm lại từ đầu · xuất lại |
+| POST | `/api/jobs/{id}/cancel` · `retry` · `restart` · `rerender` | Hủy · thử lại · làm lại từ đầu · xuất lại (`rerender` nhận thêm `{"options": {...}}` để đổi tùy chọn) |
 | POST | `/api/jobs/{id}/segments` · `meta` | Lưu phụ đề đã sửa · lưu tiêu đề/mô tả/hashtag |
 | GET | `/api/jobs/{id}/video` · `thumb` · `cover` | File video / ảnh xem trước / ảnh bìa |
 | DELETE | `/api/jobs/{id}?files=true` | Xóa công việc (và file đã xuất) |

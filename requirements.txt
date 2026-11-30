@@ -7,3 +7,4 @@ edge-tts>=7.0.0
 anthropic>=1.0.0
 requests>=2.31
 numpy>=1.26
+rapidocr>=3.0
