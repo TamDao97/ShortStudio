@@ -1,0 +1,221 @@
+"""Chuỗi xử lý cho một video. Mỗi bước lưu kết quả vào thư mục làm việc nên có thể chạy tiếp/xuất lại."""
+import json
+import re
+import shutil
+import time
+from pathlib import Path
+
+from . import ffmpeg
+from . import settings as settings_mod
+from .errors import UserError
+from .paths import WORK
+from .steps import download, ollama, render, subtitles, transcribe, translate, tts
+
+# (khóa, nhãn, trọng số tiến độ)
+STAGES = [
+    ("download", "Tải video", 12),
+    ("transcribe", "Nhận dạng giọng nói", 28),
+    ("translate", "Dịch & viết nội dung", 10),
+    ("tts", "Lồng tiếng", 15),
+    ("render", "Xuất video", 35),
+]
+
+
+def work_dir(job_id: str) -> Path:
+    return WORK / job_id
+
+
+def load_segments(job_id: str) -> list[dict]:
+    p = work_dir(job_id) / "segments.json"
+    return json.loads(p.read_text("utf-8")) if p.exists() else []
+
+
+def save_segments(job_id: str, segs: list[dict]):
+    p = work_dir(job_id) / "segments.json"
+    p.write_text(json.dumps(segs, ensure_ascii=False, indent=1), "utf-8")
+
+
+def safe_name(text: str, limit: int = 70) -> str:
+    text = re.sub(r"#\S+", "", text or "")
+    text = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", text)
+    text = re.sub(r"\s+", " ", text).strip(" .")
+    return text[:limit].strip(" .") or "video"
+
+
+def compose_post(meta: dict | None, job: dict, o: dict) -> str:
+    meta = meta or {}
+    parts = []
+    if meta.get("title"):
+        parts.append(meta["title"])
+    if meta.get("caption") and meta.get("caption") != meta.get("title"):
+        parts.append(meta["caption"])
+    if meta.get("hashtags"):
+        parts.append(" ".join(meta["hashtags"]))
+    info = job.get("source_info") or {}
+    if o.get("credit_source") and (info.get("uploader") or info.get("platform")):
+        who = info.get("uploader") or ""
+        where = info.get("platform") or ""
+        parts.append(f"🎬 Nguồn: {who}{' – ' if who and where else ''}{where}")
+    return "\n\n".join(parts)
+
+
+def write_outputs_text(job: dict, o: dict):
+    out = job.get("output") or {}
+    if out.get("txt"):
+        Path(out["txt"]).write_text(compose_post(job.get("meta"), job, o) + "\n", "utf-8")
+
+
+def run(job: dict, ctx) -> str:
+    s = settings_mod.load()
+    o = {**settings_mod.DEFAULT_OPTIONS, **(job.get("options") or {})}
+    wd = work_dir(job["id"])
+    wd.mkdir(parents=True, exist_ok=True)
+
+    # ---------- 1. Nguồn video ----------
+    ctx.stage("download")
+    src = download.find_source(wd)
+    if src is None:
+        source = job["source"]
+        if source["type"] == "url":
+            cookies = settings_mod.cookies_path(s)
+            src, info = download.fetch(source["url"], wd, cookies=str(cookies) if cookies else None,
+                                       on_progress=ctx.progress, cancel=ctx.cancel, log=ctx.log)
+            ctx.update(source_info=info, title=info.get("title") or job.get("title"))
+            job["source_info"] = info
+        else:
+            p = Path(source["path"])
+            if not p.exists():
+                raise UserError("Không tìm thấy file video đã chọn.")
+            src = wd / ("source" + (p.suffix.lower() or ".mp4"))
+            ctx.log(f"Đang chép file: {p.name}")
+            shutil.copy2(p, src)
+            info = {"title": Path(source.get("name") or p.name).stem, "uploader": "", "platform": "", "webpage_url": ""}
+            ctx.update(source_info=info)
+            job["source_info"] = info
+    ctx.progress(1)
+    media = ffmpeg.probe(src)
+    if media["duration"] <= 0:
+        raise UserError("Không đọc được thời lượng video (file có thể bị hỏng).")
+    ctx.log(f"Video gốc: {media['width']}x{media['height']}, {media['duration']:.1f}s, "
+            f"{'có' if media['has_audio'] else 'KHÔNG có'} âm thanh")
+    if media["duration"] > 600:
+        ctx.log("Lưu ý: video dài hơn 10 phút, xử lý sẽ lâu hơn")
+    thumb = wd / "thumb.jpg"
+    if not thumb.exists():
+        ffmpeg.snapshot(src, thumb, at=min(1.0, media["duration"] / 2), width=360)
+        ctx.update(has_thumb=thumb.exists())
+
+    info = job.get("source_info") or {}
+    src_title = info.get("title") or job.get("title") or ""
+    provider = translate.pick_provider(o["translate"], s)
+    if provider not in (o["translate"], "missing"):
+        names = {"claude": "Claude", "google": "Google Cloud", "ollama": "Ollama (miễn phí)"}
+        ctx.log(f"Cách dịch đã chọn chưa sẵn sàng → dùng {names.get(provider, provider)}")
+
+    # ---------- 2. Nhận dạng giọng nói ----------
+    need_text = bool(o["subtitles"] or o["dub"])
+    segs = load_segments(job["id"])
+    src_lang = None
+    if need_text and not segs and media["has_audio"]:
+        ctx.stage("transcribe")
+        tr_file = wd / "transcript.json"
+        if tr_file.exists():
+            tr = json.loads(tr_file.read_text("utf-8"))
+        else:
+            wav = wd / "audio16k.wav"
+            ctx.log("Đang tách âm thanh…")
+            ffmpeg.run(["-i", str(src), "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(wav)],
+                       cancel=ctx.cancel)
+            lang = None if o["source_lang"] == "auto" else o["source_lang"]
+            tr = transcribe.run(wav, lang=lang, model_name=s.get("whisper_model", "large-v3-turbo"),
+                                threads=int(s.get("cpu_threads") or 0), on_progress=ctx.progress,
+                                cancel=ctx.cancel, log=ctx.log)
+            tr_file.write_text(json.dumps(tr, ensure_ascii=False, indent=1), "utf-8")
+            wav.unlink(missing_ok=True)
+        src_lang = tr.get("language")
+        ctx.log(f"Nhận dạng được {len(tr['segments'])} câu thoại")
+
+        # ---------- 3. Dịch ----------
+        ctx.stage("translate")
+        lines = [x["text"] for x in tr["segments"]]
+        if not lines:
+            ctx.log("Không có lời thoại → bỏ qua phụ đề và lồng tiếng")
+            texts = []
+        elif provider == "none" or src_lang == "vi":
+            texts = lines
+        elif provider == "claude":
+            texts = translate.claude_lines(lines, api_key=s.get("anthropic_api_key", ""), model=s["claude_model"],
+                                           src_lang=src_lang, title=src_title, log=ctx.log)
+        elif provider == "google":
+            texts = translate.google_lines(lines, api_key=s.get("google_api_key", ""), src_lang=src_lang, log=ctx.log)
+        elif provider == "ollama":
+            url, model = s.get("ollama_url") or ollama.DEFAULT_URL, s.get("ollama_model") or "qwen3:8b"
+            ollama.ensure_model(url, model, log=ctx.log, on_progress=ctx.progress, cancel=ctx.cancel)
+            t0 = time.time()
+            texts = translate.ollama_lines(lines, url=url, model=model, src_lang=src_lang, title=src_title,
+                                           log=ctx.log, on_progress=ctx.progress)
+            ctx.log(f"Dịch xong sau {time.time() - t0:.0f}s")
+        else:
+            raise UserError(translate.MISSING_KEY_MSG)
+        segs = [{"id": i, "start": x["start"], "end": x["end"], "src": x["text"], "text": t}
+                for i, (x, t) in enumerate(zip(tr["segments"], texts))]
+        save_segments(job["id"], segs)
+        ctx.progress(0.7)
+    elif need_text and not media["has_audio"]:
+        ctx.log("Video không có âm thanh → bỏ qua phụ đề và lồng tiếng")
+
+    # ---------- Nội dung đăng (tiêu đề / mô tả / hashtag) ----------
+    if not job.get("meta"):
+        ctx.stage("translate")
+        if o.get("auto_meta", True):
+            meta = translate.make_meta(provider=provider, s=s, source_title=src_title,
+                                       lines=[x["text"] for x in segs], log=ctx.log)
+        else:
+            meta = {"title": safe_name(src_title, 100), "caption": "", "hashtags": []}
+        ctx.update(meta=meta)
+        job["meta"] = meta
+        ctx.progress(1)
+
+    # ---------- Dừng để duyệt ----------
+    if o.get("review") and segs and not job.get("approved"):
+        ctx.log("Đã dịch xong. Đang chờ bạn duyệt/sửa phụ đề rồi bấm \"Duyệt & xuất video\"")
+        return "review"
+
+    # ---------- 4. Lồng tiếng ----------
+    voice_wav, placements = None, None
+    if o["dub"] and any((x.get("text") or "").strip() for x in segs):
+        ctx.stage("tts")
+        voice_wav, placements = tts.build_voice_track(segs, voice=o["voice"], rate=int(o["voice_rate"]),
+                                                      total=media["duration"], wd=wd, on_progress=ctx.progress,
+                                                      cancel=ctx.cancel, log=ctx.log)
+
+    # ---------- 5. Phụ đề + xuất video ----------
+    ctx.stage("render")
+    ass_name = None
+    if o["subtitles"] and segs:
+        W, H = render.output_size(media, o["frame"])
+        n = subtitles.write_ass(wd / "subs.ass", segs, placements, W, H, o, total=media["duration"])
+        ass_name = "subs.ass" if n else None
+    tmp = wd / "render.mp4"
+    render.render(src, media, o, s, wd, voice_wav, ass_name, tmp, on_progress=ctx.progress,
+                  cancel=ctx.cancel, log=ctx.log)
+
+    prev = (job.get("output") or {}).get("video")
+    if prev and Path(prev).parent.exists():
+        final = Path(prev)
+    else:
+        out_dir = settings_mod.output_dir(s) / time.strftime("%Y-%m-%d")
+        out_dir.mkdir(parents=True, exist_ok=True)
+        title = (job.get("meta") or {}).get("title") or src_title
+        final = out_dir / f"{safe_name(title)}_{job['id'][:6]}.mp4"
+    if final.exists():
+        final.unlink()
+    shutil.move(str(tmp), str(final))
+    cover = final.with_suffix(".jpg")
+    ffmpeg.snapshot(final, cover, at=media["duration"] * 0.3)
+    output = {"video": str(final), "cover": str(cover), "txt": str(final.with_suffix(".txt"))}
+    job["output"] = output
+    ctx.update(output=output)
+    write_outputs_text(job, o)
+    ctx.log(f"Hoàn tất: {final}")
+    return "done"

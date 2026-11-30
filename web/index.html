@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShortStudio</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark">▶</span>
+    <div>
+      <div class="brand-name">ShortStudio</div>
+      <div class="brand-sub">Xưởng video ngắn tự động</div>
+    </div>
+  </div>
+  <div class="health" id="health"></div>
+  <button class="btn ghost" id="btnSettings">⚙ Cài đặt</button>
+</header>
+
+<main class="layout">
+  <!-- ============ TẠO VIDEO ============ -->
+  <section class="panel create">
+    <h2>Tạo video mới</h2>
+
+    <label class="label" for="links">Dán link video (nhiều link cùng lúc được). Video Douyin: lưu về máy rồi kéo thả file bên dưới.</label>
+    <textarea id="links" rows="4" placeholder="https://www.bilibili.com/video/BV...&#10;https://www.tiktok.com/@.../video/...&#10;https://www.youtube.com/shorts/..."></textarea>
+
+    <div class="dropzone" id="dropzone">
+      <div>📁 Kéo thả file video vào đây, hoặc <label class="linklike">chọn file<input type="file" id="fileInput" multiple accept="video/*" hidden></label></div>
+      <div class="file-list" id="fileList"></div>
+    </div>
+
+    <details class="group" open>
+      <summary>🌐 Dịch &amp; phụ đề</summary>
+      <div class="grid2">
+        <label class="field"><span>Ngôn ngữ gốc</span>
+          <select data-opt="source_lang">
+            <option value="auto">Tự nhận diện</option>
+            <option value="zh">Tiếng Trung</option>
+            <option value="en">Tiếng Anh</option>
+            <option value="ko">Tiếng Hàn</option>
+            <option value="ja">Tiếng Nhật</option>
+            <option value="th">Tiếng Thái</option>
+            <option value="vi">Tiếng Việt (không cần dịch)</option>
+          </select>
+        </label>
+        <label class="field"><span>Dịch sang tiếng Việt bằng</span>
+          <select data-opt="translate">
+            <option value="ollama">AI miễn phí (Ollama)</option>
+            <option value="claude">Claude AI (hay nhất)</option>
+            <option value="google">Google Cloud</option>
+            <option value="none">Không dịch</option>
+          </select>
+        </label>
+      </div>
+      <label class="check"><input type="checkbox" data-opt="subtitles"> Chèn phụ đề tiếng Việt</label>
+      <div data-show-if="subtitles" class="sub-block">
+        <div class="grid2">
+          <label class="field"><span>Kiểu chữ</span>
+            <select data-opt="sub_style">
+              <option value="white_outline">Trắng viền đen</option>
+              <option value="yellow_outline">Vàng viền đen</option>
+              <option value="box">Trắng trên nền đen mờ</option>
+              <option value="yellow_box">Chữ đen nền vàng</option>
+            </select>
+          </label>
+          <label class="field"><span>Font</span>
+            <input type="text" data-opt="sub_font" list="fontList">
+            <datalist id="fontList">
+              <option value="Arial"><option value="Segoe UI"><option value="Tahoma"><option value="Verdana"><option value="Times New Roman">
+            </datalist>
+          </label>
+        </div>
+        <label class="field range"><span>Cỡ chữ <output data-for="sub_size"></output></span><input type="range" min="36" max="110" data-opt="sub_size"></label>
+        <label class="field range"><span>Khoảng cách tới đáy <output data-for="sub_margin" data-unit="%"></output></span><input type="range" min="4" max="45" data-opt="sub_margin"></label>
+      </div>
+      <label class="check"><input type="checkbox" data-opt="cover_orig_subs"> Làm mờ phụ đề gốc có sẵn trong video (chữ Trung…)</label>
+      <div data-show-if="cover_orig_subs" class="sub-block">
+        <label class="field range"><span>Vị trí vùng làm mờ (từ trên xuống) <output data-for="cover_y" data-unit="%"></output></span><input type="range" min="0" max="95" data-opt="cover_y"></label>
+        <label class="field range"><span>Chiều cao vùng làm mờ <output data-for="cover_h" data-unit="%"></output></span><input type="range" min="4" max="40" data-opt="cover_h"></label>
+        <div class="cover-preview" id="coverPreview"><div class="cover-band"></div><div class="cover-text">vùng làm mờ</div></div>
+      </div>
+      <label class="check"><input type="checkbox" data-opt="review"> Dừng lại cho tôi duyệt / sửa phụ đề trước khi xuất</label>
+    </details>
+
+    <details class="group">
+      <summary>🎙 Lồng tiếng</summary>
+      <label class="check"><input type="checkbox" data-opt="dub"> Lồng tiếng Việt bằng giọng AI</label>
+      <div data-show-if="dub" class="sub-block">
+        <div class="grid2">
+          <label class="field"><span>Giọng đọc</span>
+            <select data-opt="voice">
+              <option value="vi-VN-HoaiMyNeural">Hoài My (nữ)</option>
+              <option value="vi-VN-NamMinhNeural">Nam Minh (nam)</option>
+            </select>
+          </label>
+          <div class="field"><span>&nbsp;</span><button class="btn ghost" id="btnVoicePreview" type="button">🔊 Nghe thử</button></div>
+        </div>
+        <label class="field range"><span>Tốc độ đọc <output data-for="voice_rate" data-unit="%" data-sign="1"></output></span><input type="range" min="-20" max="40" data-opt="voice_rate"></label>
+        <label class="field range"><span>Âm lượng tiếng gốc (nhạc nền, tiếng động) <output data-for="orig_volume" data-unit="%"></output></span><input type="range" min="0" max="100" data-opt="orig_volume"></label>
+      </div>
+    </details>
+
+    <details class="group">
+      <summary>🖼 Khung hình</summary>
+      <div class="frame-options">
+        <label class="frame-opt"><input type="radio" name="frame" value="fill_blur" data-opt="frame"><span class="frame-ico blur"><i></i></span><b>9:16 nền mờ</b><small>Khuyên dùng cho video ngang</small></label>
+        <label class="frame-opt"><input type="radio" name="frame" value="crop" data-opt="frame"><span class="frame-ico crop"><i></i></span><b>9:16 cắt giữa</b><small>Phóng to lấp đầy khung</small></label>
+        <label class="frame-opt"><input type="radio" name="frame" value="keep" data-opt="frame"><span class="frame-ico keep"><i></i></span><b>Giữ nguyên</b><small>Không đổi tỉ lệ</small></label>
+      </div>
+    </details>
+
+    <details class="group">
+      <summary>✨ Logo &amp; nhạc nền</summary>
+      <div class="asset-row">
+        <div class="asset-name" id="logoName">Chưa có logo</div>
+        <label class="btn ghost small">Chọn logo (PNG)<input type="file" accept="image/*" hidden data-asset="logo"></label>
+        <button class="btn ghost small" type="button" data-clear="logo">Bỏ</button>
+        <input type="hidden" data-opt="logo">
+      </div>
+      <div data-show-if="logo" class="sub-block">
+        <div class="grid2">
+          <label class="field"><span>Vị trí logo</span>
+            <select data-opt="logo_pos">
+              <option value="top_left">Góc trên trái</option>
+              <option value="top_right">Góc trên phải</option>
+              <option value="bottom_left">Góc dưới trái</option>
+              <option value="bottom_right">Góc dưới phải</option>
+            </select>
+          </label>
+          <label class="field range"><span>Độ rõ <output data-for="logo_opacity" data-unit="%"></output></span><input type="range" min="20" max="100" data-opt="logo_opacity"></label>
+        </div>
+        <label class="field range"><span>Kích thước logo <output data-for="logo_size" data-unit="%"></output></span><input type="range" min="6" max="35" data-opt="logo_size"></label>
+      </div>
+      <div class="asset-row">
+        <div class="asset-name" id="musicName">Chưa có nhạc nền</div>
+        <label class="btn ghost small">Chọn nhạc (MP3)<input type="file" accept="audio/*" hidden data-asset="music"></label>
+        <button class="btn ghost small" type="button" data-clear="music">Bỏ</button>
+        <input type="hidden" data-opt="music">
+      </div>
+      <div data-show-if="music" class="sub-block">
+        <label class="field range"><span>Âm lượng nhạc nền <output data-for="music_volume" data-unit="%"></output></span><input type="range" min="0" max="60" data-opt="music_volume"></label>
+      </div>
+    </details>
+
+    <details class="group">
+      <summary>📝 Nội dung đăng</summary>
+      <label class="check"><input type="checkbox" data-opt="auto_meta"> Tự viết tiêu đề, mô tả, hashtag</label>
+      <label class="check"><input type="checkbox" data-opt="credit_source"> Ghi nguồn video gốc ở cuối mô tả</label>
+    </details>
+
+    <div class="actions">
+      <button class="btn ghost" id="btnSaveDefaults" type="button">💾 Lưu làm mặc định</button>
+      <button class="btn primary" id="btnStart" type="button">▶ Bắt đầu xử lý</button>
+    </div>
+  </section>
+
+  <!-- ============ HÀNG ĐỢI ============ -->
+  <section class="panel queue">
+    <div class="queue-head">
+      <h2>Hàng đợi <span class="count" id="jobCount"></span></h2>
+      <div class="queue-tools">
+        <button class="btn ghost small" id="btnOpenOutput" type="button">📂 Thư mục video</button>
+        <button class="btn ghost small" id="btnClearDone" type="button">🧹 Dọn video đã xong</button>
+      </div>
+    </div>
+    <div class="jobs" id="jobs">
+      <div class="empty" id="emptyState">
+        <div class="empty-ico">🎬</div>
+        <p>Chưa có video nào.<br>Dán link hoặc kéo thả file bên trái rồi bấm <b>Bắt đầu xử lý</b>.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ============ CHI TIẾT VIDEO ============ -->
+<div class="modal" id="jobModal" hidden>
+  <div class="modal-card wide">
+    <div class="modal-head">
+      <h3 id="jmTitle">Chi tiết</h3>
+      <button class="icon-btn" data-close>✕</button>
+    </div>
+    <div class="tabs">
+      <button class="tab active" data-tab="result">Kết quả</button>
+      <button class="tab" data-tab="subs">Phụ đề</button>
+      <button class="tab" data-tab="logs">Nhật ký</button>
+    </div>
+    <div class="tab-body" data-pane="result">
+      <div class="result-grid">
+        <div class="player-wrap">
+          <video id="jmVideo" controls playsinline></video>
+          <div class="player-empty" id="jmNoVideo">Video chưa xuất xong</div>
+        </div>
+        <div class="meta-form">
+          <label class="field"><span>Tiêu đề</span><input type="text" id="jmMetaTitle"></label>
+          <label class="field"><span>Mô tả</span><textarea id="jmMetaCaption" rows="3"></textarea></label>
+          <label class="field"><span>Hashtag</span><input type="text" id="jmMetaTags"></label>
+          <div class="row-btns">
+            <button class="btn ghost small" id="jmSaveMeta">💾 Lưu nội dung</button>
+          </div>
+          <label class="field"><span>Nội dung đăng hoàn chỉnh</span><textarea id="jmPost" rows="7" readonly></textarea></label>
+          <div class="row-btns">
+            <button class="btn primary small" id="jmCopyPost">📋 Sao chép nội dung đăng</button>
+            <button class="btn ghost small" id="jmReveal">📂 Mở thư mục</button>
+          </div>
+          <div class="source-line" id="jmSource"></div>
+        </div>
+      </div>
+    </div>
+    <div class="tab-body" data-pane="subs" hidden>
+      <div class="subs-head">
+        <p class="hint">Sửa câu tiếng Việt bên phải. Xóa trắng một câu để bỏ câu đó. Sau đó bấm <b>Lưu &amp; xuất lại</b>.</p>
+        <button class="btn primary small" id="jmRerender">✅ Lưu &amp; xuất lại video</button>
+      </div>
+      <div class="seg-list" id="jmSegs"></div>
+    </div>
+    <div class="tab-body" data-pane="logs" hidden>
+      <pre class="logs" id="jmLogs"></pre>
+    </div>
+  </div>
+</div>
+
+<!-- ============ CÀI ĐẶT ============ -->
+<div class="modal" id="settingsModal" hidden>
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3>⚙ Cài đặt</h3>
+      <button class="icon-btn" data-close>✕</button>
+    </div>
+    <div class="settings-body">
+      <h4>AI miễn phí — Ollama (dịch &amp; viết nội dung)</h4>
+      <label class="field"><span>Mô hình <small id="ollamaState"></small></span>
+        <select id="setOllamaModel">
+          <option value="qwen3:8b">Qwen3 8B — khuyên dùng (~5 GB)</option>
+          <option value="qwen3:4b">Qwen3 4B — nhanh hơn, dịch kém hơn (~2,5 GB)</option>
+          <option value="qwen3:14b">Qwen3 14B — dịch hay hơn, chậm (~9 GB)</option>
+        </select>
+      </label>
+      <p class="hint">Chạy ngay trên máy bạn, không tốn tiền, không giới hạn. Đổi mô hình thì lần chạy tới tool sẽ tự tải mô hình mới.</p>
+
+      <h4>Claude AI (trả phí, dịch hay nhất)</h4>
+      <label class="field"><span>API key Claude <small id="keyHint"></small></span>
+        <input type="password" id="setKey" placeholder="sk-ant-..." autocomplete="off">
+      </label>
+      <p class="hint">Lấy key tại console.anthropic.com → API Keys (cần nạp credit). Ước tính mỗi video 1 phút tốn vài cent USD với Opus, chưa tới 1 cent với Haiku.</p>
+      <label class="field"><span>Model Claude</span>
+        <select id="setModel">
+          <option value="claude-opus-5-5">Claude Opus 5.5 — dịch hay nhất</option>
+          <option value="claude-sonnet-5-5">Claude Sonnet 5.5 — cân bằng, rẻ hơn</option>
+          <option value="claude-haiku-5-5">Claude Haiku 5.5 — nhanh, rẻ nhất</option>
+        </select>
+      </label>
+
+      <h4>Google Cloud Translation (tùy chọn)</h4>
+      <label class="field"><span>API key Google Cloud <small id="gKeyHint"></small></span>
+        <input type="password" id="setGKey" placeholder="AIza..." autocomplete="off">
+      </label>
+      <p class="hint">Dùng khi không có key Claude. Tạo key trong Google Cloud Console và bật "Cloud Translation API" (miễn phí 500.000 ký tự/tháng).</p>
+
+      <h4>Nhận dạng giọng nói</h4>
+      <label class="field"><span>Mô hình</span>
+        <select id="setWhisper">
+          <option value="large-v3-turbo">Chính xác cao — large-v3-turbo (tải 1,6 GB lần đầu)</option>
+          <option value="medium">Trung bình — medium (1,5 GB)</option>
+          <option value="small">Nhanh — small (0,5 GB)</option>
+        </select>
+      </label>
+
+      <h4>Tải video</h4>
+      <div class="asset-row">
+        <div class="asset-name" id="cookieName">Chưa có cookies</div>
+        <label class="btn ghost small">Tải lên cookies.txt<input type="file" accept=".txt" hidden id="cookieInput"></label>
+      </div>
+      <p class="hint">Bilibili cần cookies đăng nhập để tải bản 1080p. Cài tiện ích trình duyệt "Get cookies.txt LOCALLY", mở trang web đó khi đã đăng nhập, xuất file rồi tải lên đây. Douyin hiện chặn tải tự động — hãy lưu video trong app Douyin rồi kéo thả file vào tool.</p>
+
+      <h4>Xuất video</h4>
+      <div class="grid2">
+        <label class="field"><span>Tốc độ / chất lượng nén</span>
+          <select id="setPreset">
+            <option value="veryfast">Nhanh</option>
+            <option value="medium">Cân bằng</option>
+            <option value="slow">Đẹp nhất (chậm)</option>
+          </select>
+        </label>
+        <label class="field range"><span>Chất lượng hình (CRF) <output id="crfOut"></output></span><input type="range" min="16" max="26" id="setCrf"></label>
+      </div>
+      <label class="field"><span>Thư mục lưu video</span><input type="text" id="setOutput"></label>
+      <label class="field"><span>Hashtag luôn thêm vào</span><input type="text" id="setTags" placeholder="#xuhuong #fyp"></label>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" data-close>Đóng</button>
+      <button class="btn primary" id="btnSaveSettings">Lưu cài đặt</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="/app.js"></script>
+</body>
+</html>

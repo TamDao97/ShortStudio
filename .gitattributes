@@ -1,0 +1,12 @@
+* text=auto
+
+# File .bat phải dùng xuống dòng kiểu Windows (CRLF), nếu không cmd.exe chạy sai
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+*.py text eol=lf
+*.js text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.md text eol=lf
+*.txt text eol=lf

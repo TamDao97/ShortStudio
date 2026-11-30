@@ -1,0 +1,26 @@
+# Môi trường Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# Dữ liệu chạy máy — có API key (settings.json), phiên đăng nhập (cookies.txt),
+# mô hình Whisper (~1,5 GB), hàng đợi, file tạm, file tải lên
+data/
+
+# Video đã xuất
+output/
+
+# Font người dùng tự thêm cho phụ đề
+fonts/*
+!fonts/.gitkeep
+
+# FFmpeg đặt cục bộ (nếu có)
+tools/
+
+# Linh tinh
+*.log
+*.tmp
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
