@@ -18,6 +18,15 @@ DEFAULT_OPTIONS = {
     "sub_font": "Arial",
     "sub_size": 64,              # cỡ chữ quy đổi theo chiều cao 1920
     "sub_margin": 22,            # % cách đáy
+    "sub_anim": "karaoke",       # none = tĩnh | karaoke = tô sáng từ đang đọc | pop = bật từng cụm 2–4 từ
+    "sub_highlight": "yellow",   # màu từ đang đọc: yellow | green | cyan | pink
+    "title_mode": "hook",        # off | hook = chữ lớn vài giây đầu | fixed = tiêu đề cố định suốt video
+    "title_seconds": 3,          # số giây hiện chữ hook
+    "title_y": 9,                # % từ trên xuống
+    "title_size": 76,            # cỡ chữ quy đổi theo chiều cao 1920
+    "title_style": "yellow_box",
+    "part_label": True,          # video chia đoạn: ghi "Phần k" trên tiêu đề + "Xem tiếp Phần k+1" ở cuối
+    "pick_clips": False,         # dừng sau khi dịch để chọn đoạn cắt / chia nhỏ video dài
     "cover_orig_subs": True,     # làm mờ phụ đề gốc in sẵn trên hình
     "cover_mode": "auto",        # auto = tự tìm bằng OCR | manual = theo cover_y / cover_h
     "cover_y": 74,               # % từ trên xuống (chế độ chỉnh tay)
@@ -27,7 +36,10 @@ DEFAULT_OPTIONS = {
     "dub": True,
     "voice": "vi-VN-HoaiMyNeural",
     "voice_rate": 10,            # %
-    "orig_volume": 15,           # % âm lượng tiếng gốc khi lồng tiếng
+    "orig_volume": 15,           # % âm lượng tiếng gốc khi lồng tiếng (khi không tách giọng)
+    "remove_vocals": True,       # tách bỏ giọng nói gốc, giữ nhạc nền + tiếng động (khi lồng tiếng)
+    "bg_volume": 70,             # % âm lượng nhạc nền gốc sau khi tách giọng
+    "duck": True,                # tự hạ nhạc / tiếng nền khi có giọng đọc
     "frame": "fill_blur",        # fill_blur | crop | keep
     "logo": "",
     "logo_pos": "top_right",

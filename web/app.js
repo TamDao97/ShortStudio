@@ -12,6 +12,8 @@ let HEALTH = null;
 let pendingFiles = [];
 let openJobId = null;
 let openJobRev = null;
+let openJobData = null;
+let lastJobs = [];
 const cards = new Map();
 
 // ---------------- Tiện ích ----------------
@@ -76,8 +78,14 @@ function refreshForm() {
     out.textContent = `${out.dataset.sign && v > 0 ? "+" : ""}${v}${out.dataset.unit || ""}`;
   }
   for (const el of $$("[data-show-if]")) {
-    const [key, want] = el.dataset.showIf.split("=");
-    el.hidden = want === undefined ? !o[key] : String(o[key]) !== want;
+    const cond = el.dataset.showIf;
+    if (cond.includes("!=")) {
+      const [key, want] = cond.split("!=");
+      el.hidden = String(o[key]) === want;
+    } else {
+      const [key, want] = cond.split("=");
+      el.hidden = want === undefined ? !o[key] : String(o[key]) !== want;
+    }
   }
   for (const kind of ["logo", "music"]) {
     const name = $(`#${kind}Name`);
@@ -119,7 +127,8 @@ function jobActions(j) {
     b.push(`<button class="btn primary small" data-act="open">▶ Xem &amp; đăng</button>`);
     b.push(`<button class="btn ghost small" data-act="reveal">📂 Thư mục</button>`);
   }
-  if (j.status === "review") b.push(`<button class="btn primary small" data-act="subs">✍ Duyệt phụ đề</button>`);
+  if (j.status === "review" && j.await_clips) b.push(`<button class="btn primary small" data-act="clips">✂ Chọn đoạn cắt</button>`);
+  else if (j.status === "review") b.push(`<button class="btn primary small" data-act="subs">✍ Duyệt phụ đề</button>`);
   if (j.status === "running" || j.status === "queued") b.push(`<button class="btn ghost small danger" data-act="cancel">■ Hủy</button>`);
   if (j.status === "error" || j.status === "canceled") b.push(`<button class="btn ghost small" data-act="retry">↻ Thử lại</button>`);
   if (!["running", "queued"].includes(j.status)) {
@@ -164,7 +173,7 @@ function renderJobs(list) {
     }
     if (box.children[idx + 1] !== el) box.insertBefore(el, box.children[idx + 1] || null);
     const title = j.meta?.title || j.source_info?.title || j.title;
-    const key = JSON.stringify([j.status, j.stage_label, j.progress, title, j.error, j.has_thumb, j.rev, j.source_info]);
+    const key = JSON.stringify([j.status, j.stage_label, j.progress, title, j.error, j.has_thumb, j.rev, j.source_info, j.await_clips]);
     if (el.dataset.key === key) return;
     el.dataset.key = key;
     el.className = `job st-${j.status}`;
@@ -191,6 +200,8 @@ async function refreshJobs() {
   try {
     const list = await api("/api/jobs");
     renderJobs(list);
+    lastJobs = list;
+    fillPreviewJobs(list);
     if (openJobId) {
       const j = list.find((x) => x.id === openJobId);
       if (j && (j.rev !== openJobRev || j.status === "running")) refreshModalLight(j);
@@ -207,6 +218,7 @@ $("#jobs").addEventListener("click", async (e) => {
   try {
     if (act === "open") openJob(id, "result");
     else if (act === "subs") openJob(id, "subs");
+    else if (act === "clips") openJob(id, "clips");
     else if (act === "reveal") await api(`/api/jobs/${id}/reveal`, { method: "POST" });
     else if (act === "cancel") { await api(`/api/jobs/${id}/cancel`, { method: "POST" }); toast("Đã gửi lệnh hủy"); }
     else if (act === "retry") { await api(`/api/jobs/${id}/retry`, { method: "POST" }); toast("Đã đưa lại vào hàng đợi"); }
@@ -270,9 +282,9 @@ $("#btnSaveDefaults").addEventListener("click", async () => {
   catch (err) { toast(err.message, "error"); }
 });
 
-document.addEventListener("input", (e) => { if (e.target.matches("[data-opt]")) refreshForm(); });
+document.addEventListener("input", (e) => { if (e.target.matches("[data-opt]")) { refreshForm(); schedulePreview(); } });
 document.addEventListener("change", (e) => {
-  if (e.target.matches("[data-opt]")) refreshForm();
+  if (e.target.matches("[data-opt]")) { refreshForm(); schedulePreview(); }
   if (e.target.matches('[data-opt="translate"]')) loadHealth();
 });
 
@@ -287,12 +299,13 @@ for (const inp of $$("[data-asset]")) {
       const r = await api(`/api/assets/${kind}`, { method: "POST", body: fd });
       $(`[data-opt="${kind}"]`).value = r.path;
       refreshForm();
+      schedulePreview();
       toast(`Đã chọn ${kind === "logo" ? "logo" : "nhạc nền"}: ${f.name}`, "ok");
     } catch (err) { toast(err.message, "error"); }
     inp.value = "";
   });
 }
-for (const b of $$("[data-clear]")) b.addEventListener("click", () => { $(`[data-opt="${b.dataset.clear}"]`).value = ""; refreshForm(); });
+for (const b of $$("[data-clear]")) b.addEventListener("click", () => { $(`[data-opt="${b.dataset.clear}"]`).value = ""; refreshForm(); schedulePreview(); });
 
 let previewAudio;
 $("#btnVoicePreview").addEventListener("click", async () => {
@@ -321,6 +334,8 @@ $("#btnOpenOutput").addEventListener("click", () => api("/api/open-output", { me
 function showTab(name) {
   for (const t of $$("#jobModal .tab")) t.classList.toggle("active", t.dataset.tab === name);
   for (const p of $$("#jobModal [data-pane]")) p.hidden = p.dataset.pane !== name;
+  if (name === "clips") initClips();
+  else $("#clipVideo").pause();
 }
 $$("#jobModal .tab").forEach((t) => t.addEventListener("click", () => showTab(t.dataset.tab)));
 
@@ -329,6 +344,7 @@ function fillMeta(j) {
   $("#jmMetaTitle").value = m.title || "";
   $("#jmMetaCaption").value = m.caption || "";
   $("#jmMetaTags").value = (m.hashtags || []).join(" ");
+  $("#jmMetaHook").value = m.hook || "";
 }
 
 function fillVideo(j) {
@@ -362,6 +378,8 @@ async function openJob(id, tab = "result") {
     const j = await api(`/api/jobs/${id}`);
     openJobId = id;
     openJobRev = j.rev;
+    openJobData = j;
+    resetClips(j);
     $("#jmTitle").textContent = j.meta?.title || j.title;
     fillVideo(j);
     fillMeta(j);
@@ -393,7 +411,9 @@ async function refreshModalLight(summary) {
 $("#jmSaveMeta").addEventListener("click", async () => {
   try {
     const r = await api(`/api/jobs/${openJobId}/meta`, { method: "POST", json: {
-      title: $("#jmMetaTitle").value, caption: $("#jmMetaCaption").value, hashtags: $("#jmMetaTags").value } });
+      title: $("#jmMetaTitle").value, caption: $("#jmMetaCaption").value, hashtags: $("#jmMetaTags").value,
+      hook: $("#jmMetaHook").value } });
+    if (PV.jobId === openJobId) schedulePreview();
     $("#jmPost").value = r.post_text;
     toast("Đã lưu nội dung đăng", "ok");
     refreshJobs();
@@ -494,9 +514,10 @@ $("#cookieInput").addEventListener("change", async (e) => {
 // ---------------- Modal chung ----------------
 function closeModals() {
   for (const m of $$(".modal")) m.hidden = true;
-  const v = $("#jmVideo");
-  v.pause();
+  $("#jmVideo").pause();
+  $("#clipVideo").pause();
   openJobId = null;
+  openJobData = null;
 }
 for (const b of $$("[data-close]")) b.addEventListener("click", closeModals);
 for (const m of $$(".modal")) m.addEventListener("mousedown", (e) => { if (e.target === m) closeModals(); });
@@ -506,7 +527,8 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal
 (async function init() {
   try { await loadSettings(); } catch (err) { toast("Không kết nối được tool: " + err.message, "error"); }
   loadHealth();
-  refreshJobs();
+  await refreshJobs();
+  initPreview();
   setInterval(refreshJobs, 1500);
   setInterval(loadHealth, 30000);
 })();

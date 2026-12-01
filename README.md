@@ -32,8 +32,11 @@ Google Cloud Translation là tùy chọn trả phí, không bắt buộc.
 | **Nguồn video** | Dán link (Bilibili, TikTok, YouTube…, nhiều link một lúc) hoặc kéo thả file từ máy. Link Douyin dạng `?modal_id=` được tự chuẩn hóa, nhưng Douyin chặn tải tự động — xem [mục 11](#11-giới-hạn--những-gì-tool-cố-ý-không-làm). |
 | **Nhận dạng giọng nói** | Whisper `large-v3-turbo` chạy trên CPU, tự nhận diện ngôn ngữ, tự lọc câu "ảo giác" khi gặp nhạc nền. |
 | **Dịch sang tiếng Việt** | Mặc định **AI miễn phí Qwen3 8B** (qua Ollama). Tùy chọn: Claude AI, Google Cloud Translation, hoặc không dịch. Câu dịch còn sót chữ Trung/Nhật/Hàn được tự dịch lại. |
-| **Lồng tiếng** | Giọng AI tiếng Việt (Hoài My — nữ, Nam Minh — nam), tự khớp thời gian với lời gốc, tự tăng tốc nhẹ câu dài. Tiếng gốc (nhạc, tiếng động) được giữ ở mức nhỏ. |
-| **Phụ đề** | 4 kiểu chữ, chỉnh cỡ chữ / vị trí, tự ngắt câu dài thành tối đa 2 dòng. |
+| **Lồng tiếng** | Giọng AI tiếng Việt (Hoài My — nữ, Nam Minh — nam), tự khớp thời gian với lời gốc, tự tăng tốc nhẹ câu dài. **Tách bỏ giọng nói gốc bằng AI chạy trên máy** (mô hình MDX-Net), giữ nguyên nhạc nền & tiếng động; tự hạ nhạc khi giọng đọc cất lên. |
+| **Phụ đề** | 4 kiểu chữ, chỉnh cỡ chữ / vị trí, tự ngắt câu dài thành tối đa 2 dòng. Hiệu ứng kiểu CapCut: **tô sáng từ đang đọc** (khớp đúng từng từ của giọng AI) hoặc **bật từng cụm 2–4 từ**. |
+| **Tiêu đề hook** | AI viết một câu hook ngắn, hiện chữ lớn vài giây đầu video hoặc cố định ở vùng trống phía trên. |
+| **Xem trước bố cục** | Ảnh xem trước dựng đúng như video xuất ra; **kéo thả trực tiếp** phụ đề, vùng làm mờ, tiêu đề, logo trên hình. |
+| **Cắt & chia video dài** | Chọn đoạn bằng tay, **AI chọn các đoạn hay**, hoặc chia đều; mỗi đoạn thành một video ngắn riêng, dùng lại phụ đề đã dịch, tự ghi "Phần k" và "Xem tiếp Phần k+1". |
 | **Làm mờ chữ gốc** | **Tự tìm vị trí phụ đề in sẵn trên hình** bằng nhận dạng chữ (OCR, chạy trên máy), làm mờ đúng vùng chữ rồi đặt phụ đề Việt đè lên đúng chỗ đó. Phân biệt được phụ đề (chữ đổi theo lời nói) với tiêu đề/logo/đồng hồ (chữ đứng yên hoặc nằm ở góc). Có chế độ chỉnh tay bằng thanh trượt. |
 | **Khung hình** | 9:16 nền mờ (khuyên dùng cho video ngang), 9:16 cắt giữa, hoặc giữ nguyên. |
 | **Thương hiệu** | Chèn logo (vị trí, kích thước, độ trong) và nhạc nền lặp lại. |
@@ -84,8 +87,12 @@ Nhấp đúp **`ChayTool.bat`** hoặc biểu tượng **ShortStudio** ngoài De
    - sửa tiêu đề / mô tả / hashtag → **💾 Lưu nội dung**;
    - **📋 Sao chép nội dung đăng** rồi dán khi đăng TikTok / Facebook;
    - **📂 Mở thư mục** để lấy file video.
-5. Câu dịch chưa ưng: tab **Phụ đề** → sửa câu tiếng Việt (xóa trắng = bỏ câu) → **Lưu & xuất lại video**.
-6. Muốn đổi kiểu phụ đề, làm mờ, giọng đọc, khung hình… cho video **đã làm xong**: chỉnh tùy chọn ở cột trái →
+5. Muốn chỉnh vị trí phụ đề / tiêu đề / vùng làm mờ / logo: nhìn khung **🎨 Xem trước bố cục** và kéo thả trực tiếp.
+   Với video đã làm xong: mở video → **🎨 Chỉnh bố cục video này** → kéo thả → **↻ Xuất lại video này**.
+6. Video dài: bật **✂ Dừng lại sau khi dịch để tôi chọn đoạn cắt** → khi video báo "Chờ bạn chọn đoạn cắt", bấm
+   **✂ Chọn đoạn cắt** → **🤖 AI chọn đoạn hay** (hoặc **Chia đều**, hoặc tự đặt điểm đầu/cuối) → **Tạo video**.
+7. Câu dịch chưa ưng: tab **Phụ đề** → sửa câu tiếng Việt (xóa trắng = bỏ câu) → **Lưu & xuất lại video**.
+8. Muốn đổi kiểu phụ đề, làm mờ, giọng đọc, khung hình… cho video **đã làm xong**: chỉnh tùy chọn ở cột trái →
    mở video → **↻ Xuất lại với tùy chọn đang chọn bên trái** (không dịch lại, chỉ mất vài giây).
 
 ### Mẹo
@@ -106,9 +113,14 @@ Nhấp đúp **`ChayTool.bat`** hoặc biểu tượng **ShortStudio** ngoài De
 | | Làm mờ phụ đề gốc | Bật |
 | | Vị trí phụ đề gốc: tự tìm bằng nhận dạng chữ · tự chỉnh bằng thanh trượt (vị trí, chiều cao) | Tự tìm |
 | | Đặt phụ đề Việt vào đúng chỗ phụ đề gốc (khi bật, bỏ qua "khoảng cách tới đáy") | Bật |
+| | Hiệu ứng chữ: tô sáng từ đang đọc · bật từng cụm · tĩnh / màu tô sáng | Tô sáng từ / Vàng |
 | | Dừng lại để duyệt phụ đề | Tắt |
+| Tiêu đề hook | Vài giây đầu · cố định · tắt / số giây / kiểu chữ / cỡ chữ / cách mép trên | Vài giây đầu / 3 s / đen nền vàng / 76 / 9% |
 | Lồng tiếng | Lồng tiếng / giọng / tốc độ đọc | Bật / Hoài My / +10% |
-| | Âm lượng tiếng gốc khi lồng tiếng | 15% |
+| | Tách bỏ giọng nói gốc (giữ nhạc nền) / âm lượng nhạc nền gốc | Bật / 70% |
+| | Âm lượng tiếng gốc khi lồng tiếng (khi không tách giọng) | 15% |
+| | Tự hạ nhạc nền khi có giọng đọc | Bật |
+| Video dài | Dừng lại để chọn đoạn cắt · ghi "Phần k" / "Xem tiếp" | Tắt · Bật |
 | Khung hình | 9:16 nền mờ · 9:16 cắt giữa · giữ nguyên | 9:16 nền mờ |
 | Logo & nhạc | Logo PNG (vị trí, kích thước, độ rõ) · nhạc nền (âm lượng) | Không có |
 | Nội dung đăng | Tự viết tiêu đề/mô tả/hashtag · ghi nguồn video gốc | Bật · Bật |
@@ -151,6 +163,7 @@ API key được lưu trong `data\settings.json` trên máy bạn — **đừng 
 | Dịch & viết nội dung | Ollama + Qwen3 8B (Apache 2.0) · tùy chọn Claude API (SDK `anthropic`) · Google Cloud Translation v2 | Máy / Internet |
 | Lồng tiếng | edge-tts (giọng `vi-VN-HoaiMyNeural`, `vi-VN-NamMinhNeural`) | Internet |
 | Ghép track giọng đọc | NumPy | Máy |
+| Tách giọng nói khỏi nhạc nền | Mô hình UVR MDX-Net `Inst_HQ_3` (ONNX Runtime, tự tải ~65 MB lần đầu vào `data\models\uvr\`) | Máy |
 | Tìm phụ đề in sẵn trên hình | RapidOCR (mô hình PP-OCR, chạy bằng ONNX Runtime) | Máy |
 | Phụ đề | Định dạng ASS, dựng bằng libass trong FFmpeg | Máy |
 | Dựng & nén video | FFmpeg 9.1 (libx264, AAC, loudnorm, gblur, overlay…) | Máy |
@@ -174,6 +187,7 @@ ShortStudio\
 │  ├─ server.py          các API cho giao diện
 │  ├─ jobs.py            hàng đợi, luồng xử lý nền, lưu trạng thái
 │  ├─ pipeline.py        chuỗi các bước cho một video
+│  ├─ preview.py        ảnh xem trước bố cục (kéo thả)
 │  ├─ settings.py        cài đặt & tùy chọn mặc định
 │  ├─ ffmpeg.py          tìm & gọi FFmpeg/FFprobe
 │  ├─ paths.py, errors.py
@@ -184,9 +198,11 @@ ShortStudio\
 │     ├─ ollama.py       kết nối AI miễn phí trên máy
 │     ├─ tts.py          lồng tiếng, ghép track giọng đọc
 │     ├─ textband.py     tự tìm vị trí phụ đề in sẵn trên hình (OCR)
+│     ├─ separate.py     tách giọng nói gốc khỏi nhạc nền (MDX-Net, ONNX)
+│     ├─ clips.py        AI chọn đoạn hay / chia đều video dài
 │     ├─ subtitles.py    tạo phụ đề .ass
 │     └─ render.py       dựng video cuối bằng FFmpeg
-├─ web\                  giao diện: index.html, style.css, app.js
+├─ web\                  giao diện: index.html, style.css, app.js, editor.js (xem trước + cắt đoạn)
 ├─ fonts\                đặt thêm font .ttf/.otf cho phụ đề vào đây
 ├─ data\
 │  ├─ settings.json      cài đặt (có API key — không chia sẻ)
@@ -258,6 +274,8 @@ Video dài hơn thì thời gian tăng gần tỉ lệ thuận. Dùng Claude tha
 | "Dịch vụ giọng đọc đang chập chờn" | Dịch vụ Edge TTS đôi khi ngắt kết nối. Đợi 1–2 phút rồi bấm **Thử lại** (các câu đã xong được giữ lại). |
 | Không tải được link Douyin | Douyin chặn tải tự động. Lưu video trong app Douyin (Chia sẻ → Lưu về máy) rồi kéo thả file vào tool. |
 | Không tải được link khác | Thêm cookies.txt trong Cài đặt, hoặc tải video về máy rồi kéo thả. |
+| "AI chọn đoạn hay" / viết tiêu đề rất lâu | AI miễn phí Qwen3 8B cần khoảng 8 GB RAM trống. Máy 8 GB RAM sẽ rất chậm: đổi sang **Qwen3 4B** trong ⚙ Cài đặt, đóng bớt chương trình, hoặc dùng **Chia đều**. |
+| Tách giọng chậm | Tách giọng chạy trên CPU, mất khoảng 1,5–2 lần thời lượng video. Tắt **Tách bỏ giọng nói gốc** nếu cần nhanh. |
 | Câu dịch chưa sát nghĩa | Sửa ở tab **Phụ đề** → **Lưu & xuất lại**; hoặc bật chế độ duyệt; hoặc đổi sang Qwen3 14B / Claude. |
 | Phụ đề lỗi font | Chọn font có sẵn trong Windows (Arial, Segoe UI, Tahoma…) hoặc chép file font vào thư mục `fonts\`. |
 | Chữ gốc vẫn lộ ra / làm mờ sai chỗ | Xem **Nhật ký**: dòng "Tìm thấy phụ đề gốc ở …%" cho biết vùng tool tìm được. Nếu sai, chọn **Vị trí phụ đề gốc → Tự chỉnh**, kéo thanh trượt, rồi **↻ Xuất lại với tùy chọn đang chọn bên trái**. |

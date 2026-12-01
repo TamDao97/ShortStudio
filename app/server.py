@@ -10,11 +10,12 @@ from fastapi import Body, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import ffmpeg, pipeline
+from . import ffmpeg, pipeline, preview
 from . import settings as settings_mod
 from .jobs import JobManager
 from .errors import UserError
 from .paths import ASSETS, DATA, MODELS, UPLOADS, WEB
+from .steps import clips as clips_mod
 from .steps import download, ollama, translate, tts
 
 manager = JobManager()
@@ -216,7 +217,8 @@ def job_meta(jid: str, body: dict = Body(...)):
     if isinstance(tags, str):
         tags = tags.split()
     meta = {"title": str(body.get("title", "")).strip(), "caption": str(body.get("caption", "")).strip(),
-            "hashtags": [t if t.startswith("#") else "#" + t for t in tags if t.strip()]}
+            "hashtags": [t if t.startswith("#") else "#" + t for t in tags if t.strip()],
+            "hook": str(body.get("hook", "")).strip()}
     j = manager.update_meta(jid, meta)
     return {"ok": True, "post_text": pipeline.compose_post(j.get("meta"), j, j.get("options") or {})}
 
@@ -262,6 +264,91 @@ def job_cover(jid: str):
     if not p or not Path(p).exists():
         raise HTTPException(404)
     return FileResponse(p)
+
+
+@app.get("/api/jobs/{jid}/source")
+def job_source(jid: str):
+    """Video gốc (đã tải) — dùng để xem và chọn đoạn cắt."""
+    _job_or_404(jid)
+    p = download.find_source(pipeline.work_dir(jid))
+    if not p:
+        raise HTTPException(404, "Chưa có video gốc")
+    return FileResponse(p, media_type="video/mp4")
+
+
+# ---------------- Xem trước bố cục ----------------
+@app.post("/api/preview")
+def make_preview(body: dict = Body(...)):
+    jid = body.get("job_id")
+    job = manager.get(jid) if jid else None
+    t = body.get("t")
+    try:
+        return preview.make(job, body.get("options") or {}, float(t) if t is not None else None)
+    except UserError as e:
+        raise HTTPException(400, str(e))
+    except RuntimeError as e:
+        raise HTTPException(500, f"Không dựng được ảnh xem trước: {str(e)[-300:]}")
+
+
+# ---------------- Cắt / chia video dài ----------------
+def _duration(jid: str) -> float:
+    src = download.find_source(pipeline.work_dir(jid))
+    if not src:
+        raise HTTPException(400, "Video gốc chưa tải xong")
+    return float(ffmpeg.probe(src)["duration"])
+
+
+@app.post("/api/jobs/{jid}/suggest-clips")
+def suggest_clips(jid: str, body: dict = Body(...)):
+    j = _job_or_404(jid)
+    dur = _duration(jid)
+    segs = pipeline.load_segments(jid)
+    target = max(10.0, min(180.0, float(body.get("target") or 60)))
+    if body.get("mode") == "even":
+        return {"clips": clips_mod.split_even(segs, dur, target), "duration": dur}
+    s = settings_mod.load()
+    o = {**settings_mod.DEFAULT_OPTIONS, **(j.get("options") or {})}
+    provider = translate.pick_provider(o.get("translate", "ollama"), s)
+    if provider in ("google", "none", "missing"):
+        provider = translate.pick_provider("ollama", s)
+    title = (j.get("source_info") or {}).get("title") or j.get("title") or ""
+    count = max(1, min(10, int(body.get("count") or 5)))
+    try:
+        found = clips_mod.suggest(segs, dur, provider=provider, s=s, target=target, count=count, title=title,
+                                  log=lambda *_: None)
+    except UserError as e:
+        raise HTTPException(400, str(e))
+    return {"clips": found, "duration": dur}
+
+
+@app.post("/api/jobs/{jid}/clips")
+def create_clips(jid: str, body: dict = Body(...)):
+    j = _job_or_404(jid)
+    dur = _duration(jid)
+    wanted = []
+    for c in body.get("clips") or []:
+        try:
+            a, b = max(0.0, float(c["start"])), min(dur, float(c["end"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if b - a >= 1.0:
+            wanted.append((a, b, str(c.get("title") or "").strip()))
+    if not wanted:
+        raise HTTPException(400, "Chưa chọn đoạn nào (mỗi đoạn cần dài ít nhất 1 giây)")
+    wanted.sort()
+    options = {**(j.get("options") or {}), **(body.get("options") or {}), "pick_clips": False}
+    base = (j.get("meta") or {}).get("title") or (j.get("source_info") or {}).get("title") or j.get("title") or "video"
+    n = len(wanted)
+    created = []
+    for k, (a, b, hook) in enumerate(wanted, 1):
+        src = {"type": "clip", "parent": jid, "start": round(a, 3), "end": round(b, 3),
+               "name": f"{base} – Phần {k}" if n > 1 else f"{base} (đoạn cắt)",
+               "part": k if n > 1 else None, "parts": n if n > 1 else None, "hook": hook}
+        child = manager.create(src, options, source_info=j.get("source_info"), after=jid)
+        created.append(child["id"])
+    if j["status"] == "review" and j.get("await_clips"):
+        manager._set(jid, stage_label=f"Đã tạo {n} đoạn cắt — có thể xóa video gốc khi các đoạn đã xong")
+    return {"created": created}
 
 
 app.mount("/", StaticFiles(directory=str(WEB), html=True), name="web")

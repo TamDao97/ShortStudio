@@ -7,9 +7,9 @@ from pathlib import Path
 
 from . import ffmpeg
 from . import settings as settings_mod
-from .errors import UserError
+from .errors import Cancelled, UserError
 from .paths import WORK
-from .steps import download, ollama, render, subtitles, textband, transcribe, translate, tts
+from .steps import download, ollama, render, separate, subtitles, textband, transcribe, translate, tts
 
 # (khóa, nhãn, trọng số tiến độ)
 STAGES = [
@@ -17,7 +17,8 @@ STAGES = [
     ("transcribe", "Nhận dạng giọng nói", 28),
     ("translate", "Dịch & viết nội dung", 10),
     ("tts", "Lồng tiếng", 15),
-    ("render", "Xuất video", 35),
+    ("separate", "Tách giọng gốc", 10),
+    ("render", "Xuất video", 30),
 ]
 
 
@@ -65,6 +66,61 @@ def write_outputs_text(job: dict, o: dict):
         Path(out["txt"]).write_text(compose_post(job.get("meta"), job, o) + "\n", "utf-8")
 
 
+def overlay_title(job: dict, o: dict) -> str:
+    """Chữ tiêu đề hiện trên video (hook do AI viết, hoặc tiêu đề) + "Phần k" nếu là đoạn cắt từ video dài."""
+    meta = job.get("meta") or {}
+    text = (meta.get("hook") or meta.get("title") or "").strip()
+    part = (job.get("source") or {}).get("part")
+    if part and o.get("part_label", True):
+        text = f"{text} (Phần {part})" if text else f"Phần {part}"
+    return text
+
+
+def next_part(job: dict, o: dict) -> int | None:
+    src = job.get("source") or {}
+    part, parts = src.get("part"), src.get("parts")
+    if o.get("part_label", True) and part and parts and part < parts:
+        return part + 1
+    return None
+
+
+def _cut_clip(job: dict, wd: Path, ctx) -> Path:
+    """Đoạn cắt từ video dài: cắt chính xác từ video gốc, lấy luôn phụ đề đã dịch + vị trí chữ gốc."""
+    info = job["source"]
+    parent = info["parent"]
+    psrc = download.find_source(work_dir(parent))
+    if psrc is None:
+        raise UserError("Video gốc của đoạn này đã bị xóa khỏi danh sách nên không cắt được nữa.")
+    a, b = float(info["start"]), float(info["end"])
+    ctx.update(stage_label="Cắt đoạn từ video gốc")
+    ctx.log(f"Đang cắt đoạn {a:.1f}s – {b:.1f}s từ video gốc…")
+    tmp = wd / "clip_tmp.mp4"
+    ffmpeg.run(["-ss", f"{a:.3f}", "-i", str(psrc), "-t", f"{b - a:.3f}", "-map", "0:v:0", "-map", "0:a:0?",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-b:a", "256k", str(tmp)],
+               duration=b - a, on_progress=ctx.progress, cancel=ctx.cancel)
+    src = wd / "source.mp4"
+    tmp.replace(src)
+    pwd = work_dir(parent)
+    if (pwd / "segments.json").exists():
+        segs = []
+        for x in load_segments(parent):
+            s0, s1 = float(x["start"]), float(x["end"])
+            overlap = min(s1, b) - max(s0, a)
+            if overlap <= 0 or overlap < 0.5 * (s1 - s0):
+                continue
+            segs.append({"id": len(segs), "start": round(max(0.0, s0 - a), 3), "end": round(min(b, s1) - a, 3),
+                         "src": x.get("src", ""), "text": x.get("text", "")})
+        if segs:
+            save_segments(job["id"], segs)
+            ctx.log(f"Dùng lại {len(segs)} câu đã dịch của video gốc")
+        else:
+            (wd / "transcript.json").write_text(json.dumps({"language": None, "segments": []}), "utf-8")
+    if (pwd / "textband.json").exists():
+        shutil.copy2(pwd / "textband.json", wd / "textband.json")
+    return src
+
+
 def run(job: dict, ctx) -> str:
     s = settings_mod.load()
     o = {**settings_mod.DEFAULT_OPTIONS, **(job.get("options") or {})}
@@ -76,7 +132,9 @@ def run(job: dict, ctx) -> str:
     src = download.find_source(wd)
     if src is None:
         source = job["source"]
-        if source["type"] == "url":
+        if source["type"] == "clip":
+            src = _cut_clip(job, wd, ctx)
+        elif source["type"] == "url":
             cookies = settings_mod.cookies_path(s)
             src, info = download.fetch(source["url"], wd, cookies=str(cookies) if cookies else None,
                                        on_progress=ctx.progress, cancel=ctx.cancel, log=ctx.log)
@@ -172,9 +230,17 @@ def run(job: dict, ctx) -> str:
                                        lines=[x["text"] for x in segs], log=ctx.log)
         else:
             meta = {"title": safe_name(src_title, 100), "caption": "", "hashtags": []}
+        hook = (job.get("source") or {}).get("hook")
+        if hook:  # đoạn do AI chọn đã có sẵn câu hook
+            meta["hook"] = hook
         ctx.update(meta=meta)
         job["meta"] = meta
         ctx.progress(1)
+
+    # ---------- Dừng để chọn đoạn cắt (video dài) ----------
+    if o.get("pick_clips") and not job.get("approved") and job["source"]["type"] != "clip":
+        ctx.log("Đã dịch xong. Đang chờ bạn chọn đoạn cần cắt (nút \"✂ Chọn đoạn cắt\")")
+        return "clips"
 
     # ---------- Dừng để duyệt ----------
     if o.get("review") and segs and not job.get("approved"):
@@ -182,12 +248,27 @@ def run(job: dict, ctx) -> str:
         return "review"
 
     # ---------- 4. Lồng tiếng ----------
-    voice_wav, placements = None, None
+    voice_wav, placements, word_times = None, None, None
     if o["dub"] and any((x.get("text") or "").strip() for x in segs):
         ctx.stage("tts")
-        voice_wav, placements = tts.build_voice_track(segs, voice=o["voice"], rate=int(o["voice_rate"]),
+        voice_wav, placements, word_times = tts.build_voice_track(segs, voice=o["voice"], rate=int(o["voice_rate"]),
                                                       total=media["duration"], wd=wd, on_progress=ctx.progress,
                                                       cancel=ctx.cancel, log=ctx.log)
+
+    # ---------- Tách giọng gốc, giữ nhạc nền + tiếng động ----------
+    bg_wav = None
+    if voice_wav and o.get("remove_vocals") and media["has_audio"] and o.get("bg_volume", 70) > 0:
+        inst = wd / "instrumental.wav"
+        if not inst.exists():
+            ctx.stage("separate")
+            try:
+                separate.run(src, inst, on_progress=ctx.progress, cancel=ctx.cancel, log=ctx.log)
+            except Cancelled:
+                raise
+            except Exception as e:  # tách lỗi thì vẫn xuất video với tiếng gốc để nhỏ
+                ctx.log(f"Không tách được giọng gốc ({e}) → dùng tiếng gốc ở mức {o.get('orig_volume', 15)}%")
+        if inst.exists():
+            bg_wav = inst
 
     # ---------- 5. Tìm phụ đề gốc trên hình + phụ đề Việt + xuất video ----------
     ctx.stage("render")
@@ -209,17 +290,17 @@ def run(job: dict, ctx) -> str:
     cover = render.cover_band(o, detected)
 
     ass_name = None
-    if o["subtitles"] and segs:
+    title_text = overlay_title(job, o) if o.get("title_mode", "off") != "off" else ""
+    nxt = next_part(job, o)
+    if (o["subtitles"] and segs) or title_text or nxt:
         W, H = render.output_size(media, o["frame"])
-        bottom_px = None
-        if cover and o.get("sub_on_cover", True):
-            bottom_px = render.map_y(cover["y"] + cover["h"], media, o["frame"])
-        n = subtitles.write_ass(wd / "subs.ass", segs, placements, W, H, o, total=media["duration"],
-                                bottom_px=bottom_px)
+        n = subtitles.write_ass(wd / "subs.ass", segs if o["subtitles"] else [], placements, W, H, o,
+                                total=media["duration"], bottom_px=render.sub_bottom_px(o, cover, media),
+                                words=word_times, title=title_text, next_part=nxt)
         ass_name = "subs.ass" if n else None
     tmp = wd / "render.mp4"
-    render.render(src, media, o, s, wd, voice_wav, ass_name, tmp, cover=cover, on_progress=ctx.progress,
-                  cancel=ctx.cancel, log=ctx.log)
+    render.render(src, media, o, s, wd, voice_wav, ass_name, tmp, cover=cover, bg_wav=bg_wav,
+                  on_progress=ctx.progress, cancel=ctx.cancel, log=ctx.log)
 
     prev = (job.get("output") or {}).get("video")
     if prev and Path(prev).parent.exists():

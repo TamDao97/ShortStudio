@@ -20,6 +20,20 @@ Giữ cửa sổ đen mở trong lúc dùng; đóng nó là tắt tool.
 3. Xong thì bấm **▶ Xem & đăng**: xem lại video, sửa tiêu đề/mô tả/hashtag, bấm **📋 Sao chép nội dung đăng**.
 4. Câu dịch chưa ưng? Tab **Phụ đề** → sửa → **Lưu & xuất lại video** (chỉ mất vài giây).
 
+## Chỉnh bố cục bằng kéo thả
+Khung **🎨 Xem trước bố cục** (bên phải, phía trên hàng đợi) hiện đúng hình video sẽ xuất ra. Kéo các khung màu
+trên hình: **xanh** = phụ đề, **cam** = vùng làm mờ chữ gốc, **vàng** = tiêu đề hook, **xanh lá** = logo.
+Video đã làm xong: **Xem & đăng → 🎨 Chỉnh bố cục video này** → kéo thả → **↻ Xuất lại video này**.
+
+## Video dài → nhiều video ngắn
+Bật **✂ Video dài → Dừng lại sau khi dịch để tôi chọn đoạn cắt** rồi thêm video. Khi video báo
+"Chờ bạn chọn đoạn cắt", bấm **✂ Chọn đoạn cắt** → **🤖 AI chọn đoạn hay** (hoặc **Chia đều**) → bỏ chọn đoạn
+không ưng → **Tạo video**. Mỗi đoạn tự có "Phần 1, 2…" và "Xem tiếp Phần sau".
+
+## Âm thanh
+**Tách bỏ giọng nói gốc** (mục Lồng tiếng, bật sẵn): AI xóa giọng tiếng nước ngoài, giữ nhạc nền và tiếng động,
+nên giọng Việt nghe sạch như lồng tiếng thật. Tốn thêm khoảng 1,5 lần thời lượng video.
+
 Video xuất ra nằm trong thư mục `output\<ngày>\` (kèm ảnh bìa .jpg và nội dung đăng .txt).
 
 ## Các bước tool làm tự động

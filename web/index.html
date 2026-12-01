@@ -73,8 +73,25 @@
             </datalist>
           </label>
         </div>
+        <div class="grid2">
+          <label class="field"><span>Hiệu ứng chữ</span>
+            <select data-opt="sub_anim">
+              <option value="karaoke">Tô sáng từ đang đọc (khuyên dùng)</option>
+              <option value="pop">Bật từng cụm 2–4 từ, chữ to</option>
+              <option value="none">Chữ tĩnh</option>
+            </select>
+          </label>
+          <label class="field" data-show-if="sub_anim!=none"><span>Màu từ đang đọc</span>
+            <select data-opt="sub_highlight">
+              <option value="yellow">Vàng</option>
+              <option value="green">Xanh lá</option>
+              <option value="cyan">Xanh dương</option>
+              <option value="pink">Hồng</option>
+            </select>
+          </label>
+        </div>
         <label class="field range"><span>Cỡ chữ <output data-for="sub_size"></output></span><input type="range" min="36" max="110" data-opt="sub_size"></label>
-        <label class="field range"><span>Khoảng cách tới đáy <output data-for="sub_margin" data-unit="%"></output></span><input type="range" min="4" max="45" data-opt="sub_margin"></label>
+        <label class="field range"><span>Khoảng cách tới đáy <output data-for="sub_margin" data-unit="%"></output></span><input type="range" min="4" max="70" data-opt="sub_margin"></label>
       </div>
       <label class="check"><input type="checkbox" data-opt="cover_orig_subs"> Làm mờ phụ đề gốc có sẵn trong video (chữ Trung…)</label>
       <div data-show-if="cover_orig_subs" class="sub-block">
@@ -95,6 +112,33 @@
     </details>
 
     <details class="group">
+      <summary>🔥 Tiêu đề hook trên video</summary>
+      <label class="field"><span>Hiện chữ tiêu đề lớn trên video</span>
+        <select data-opt="title_mode">
+          <option value="hook">Vài giây đầu video (giữ chân người xem)</option>
+          <option value="fixed">Cố định suốt video (ở vùng trống phía trên)</option>
+          <option value="off">Không hiện</option>
+        </select>
+      </label>
+      <div data-show-if="title_mode!=off" class="sub-block">
+        <p class="hint">Chữ do AI viết sẵn cho từng video; sửa được ở ô <b>Chữ tiêu đề trên video</b> khi bấm Xem &amp; đăng.</p>
+        <label class="field range" data-show-if="title_mode=hook"><span>Hiện trong <output data-for="title_seconds" data-unit=" giây"></output></span><input type="range" min="1" max="8" step="0.5" data-opt="title_seconds"></label>
+        <div class="grid2">
+          <label class="field"><span>Kiểu chữ</span>
+            <select data-opt="title_style">
+              <option value="yellow_box">Chữ đen nền vàng</option>
+              <option value="box">Trắng trên nền đen mờ</option>
+              <option value="white_outline">Trắng viền đen</option>
+              <option value="yellow_outline">Vàng viền đen</option>
+            </select>
+          </label>
+          <label class="field range"><span>Cỡ chữ <output data-for="title_size"></output></span><input type="range" min="40" max="120" data-opt="title_size"></label>
+        </div>
+        <label class="field range"><span>Cách mép trên <output data-for="title_y" data-unit="%"></output></span><input type="range" min="1" max="60" data-opt="title_y"></label>
+      </div>
+    </details>
+
+    <details class="group">
       <summary>🎙 Lồng tiếng</summary>
       <label class="check"><input type="checkbox" data-opt="dub"> Lồng tiếng Việt bằng giọng AI</label>
       <div data-show-if="dub" class="sub-block">
@@ -108,7 +152,11 @@
           <div class="field"><span>&nbsp;</span><button class="btn ghost" id="btnVoicePreview" type="button">🔊 Nghe thử</button></div>
         </div>
         <label class="field range"><span>Tốc độ đọc <output data-for="voice_rate" data-unit="%" data-sign="1"></output></span><input type="range" min="-20" max="40" data-opt="voice_rate"></label>
-        <label class="field range"><span>Âm lượng tiếng gốc (nhạc nền, tiếng động) <output data-for="orig_volume" data-unit="%"></output></span><input type="range" min="0" max="100" data-opt="orig_volume"></label>
+        <label class="check"><input type="checkbox" data-opt="remove_vocals"> Tách bỏ giọng nói gốc, giữ nhạc nền &amp; tiếng động</label>
+        <p class="hint" data-show-if="remove_vocals">AI chạy trên máy, nghe sạch như lồng tiếng chuyên nghiệp. Tốn thêm khoảng 1,5 lần thời lượng video (lần đầu tải mô hình 65 MB).</p>
+        <label class="field range" data-show-if="remove_vocals"><span>Âm lượng nhạc nền gốc <output data-for="bg_volume" data-unit="%"></output></span><input type="range" min="0" max="100" data-opt="bg_volume"></label>
+        <label class="field range" data-show-if="remove_vocals=false"><span>Âm lượng tiếng gốc (nhạc nền, tiếng động) <output data-for="orig_volume" data-unit="%"></output></span><input type="range" min="0" max="100" data-opt="orig_volume"></label>
+        <label class="check"><input type="checkbox" data-opt="duck"> Tự hạ nhạc nền khi có giọng đọc</label>
       </div>
     </details>
 
@@ -155,6 +203,13 @@
     </details>
 
     <details class="group">
+      <summary>✂ Video dài — cắt &amp; chia nhỏ</summary>
+      <label class="check"><input type="checkbox" data-opt="pick_clips"> Dừng lại sau khi dịch để tôi chọn đoạn cắt</label>
+      <p class="hint">Dùng cho video dài: AI chọn các đoạn hay hoặc chia đều, mỗi đoạn thành một video ngắn riêng. Phụ đề đã dịch được dùng lại, không phải dịch lại. Video đã làm xong cũng cắt được (mở video → tab <b>✂ Cắt đoạn</b>).</p>
+      <label class="check"><input type="checkbox" data-opt="part_label"> Ghi "Phần 1, 2…" lên tiêu đề và "Xem tiếp Phần sau" ở cuối mỗi đoạn</label>
+    </details>
+
+    <details class="group">
       <summary>📝 Nội dung đăng</summary>
       <label class="check"><input type="checkbox" data-opt="auto_meta"> Tự viết tiêu đề, mô tả, hashtag</label>
       <label class="check"><input type="checkbox" data-opt="credit_source"> Ghi nguồn video gốc ở cuối mô tả</label>
@@ -163,6 +218,41 @@
     <div class="actions">
       <button class="btn ghost" id="btnSaveDefaults" type="button">💾 Lưu làm mặc định</button>
       <button class="btn primary" id="btnStart" type="button">▶ Bắt đầu xử lý</button>
+    </div>
+  </section>
+
+  <div class="right-col">
+  <!-- ============ XEM TRƯỚC BỐ CỤC ============ -->
+  <section class="panel preview" id="previewPanel">
+    <div class="queue-head">
+      <h2>🎨 Xem trước bố cục</h2>
+      <select id="pvJob" class="pv-select" title="Xem trước trên video nào"></select>
+      <button class="btn ghost small" id="pvToggle" type="button">Thu gọn</button>
+    </div>
+    <div class="pv-body" id="pvBody">
+      <div class="pv-stage" id="pvStage">
+        <img id="pvImg" alt="">
+        <div class="pv-layer" id="pvLayer"></div>
+        <div class="pv-busy" id="pvBusy" hidden>Đang dựng…</div>
+      </div>
+      <div class="pv-side">
+        <div class="pv-editing" id="pvEditing" hidden>
+          <div>Đang chỉnh bố cục cho video: <b id="pvEditingTitle"></b></div>
+          <div class="row-btns">
+            <button class="btn primary small" id="pvRerender" type="button">↻ Xuất lại video này với bố cục mới</button>
+            <button class="btn ghost small" id="pvStopEdit" type="button">Thôi</button>
+          </div>
+        </div>
+        <p class="hint">Hình này dựng đúng như video sẽ xuất ra. <b>Kéo thả trực tiếp</b> các khung trên hình để đổi vị trí; đổi tùy chọn bên trái là hình cập nhật ngay.</p>
+        <div class="pv-legend">
+          <span><i class="lg-sub"></i>Phụ đề — kéo lên/xuống</span>
+          <span><i class="lg-cover"></i>Vùng làm mờ chữ gốc — kéo để dời, kéo mép dưới để đổi độ cao</span>
+          <span><i class="lg-title"></i>Tiêu đề hook — kéo lên/xuống</span>
+          <span><i class="lg-logo"></i>Logo — kéo sang góc khác</span>
+        </div>
+        <label class="field range"><span>Thời điểm trong video <output id="pvTimeOut"></output></span><input type="range" id="pvTime" min="0" max="10" step="0.1" value="0"></label>
+        <p class="hint" id="pvNote"></p>
+      </div>
     </div>
   </section>
 
@@ -182,6 +272,7 @@
       </div>
     </div>
   </section>
+  </div>
 </main>
 
 <!-- ============ CHI TIẾT VIDEO ============ -->
@@ -194,6 +285,7 @@
     <div class="tabs">
       <button class="tab active" data-tab="result">Kết quả</button>
       <button class="tab" data-tab="subs">Phụ đề</button>
+      <button class="tab" data-tab="clips">✂ Cắt đoạn</button>
       <button class="tab" data-tab="logs">Nhật ký</button>
     </div>
     <div class="tab-body" data-pane="result">
@@ -206,6 +298,7 @@
           <label class="field"><span>Tiêu đề</span><input type="text" id="jmMetaTitle"></label>
           <label class="field"><span>Mô tả</span><textarea id="jmMetaCaption" rows="3"></textarea></label>
           <label class="field"><span>Hashtag</span><input type="text" id="jmMetaTags"></label>
+          <label class="field"><span>Chữ tiêu đề trên video (hook) <small>sửa xong bấm Lưu rồi Xuất lại</small></span><input type="text" id="jmMetaHook" maxlength="80" placeholder="Để trống = dùng tiêu đề ở trên"></label>
           <div class="row-btns">
             <button class="btn ghost small" id="jmSaveMeta">💾 Lưu nội dung</button>
           </div>
@@ -215,6 +308,7 @@
             <button class="btn ghost small" id="jmReveal">📂 Mở thư mục</button>
           </div>
           <div class="row-btns">
+            <button class="btn ghost small" id="jmLayout" title="Nạp tùy chọn của video này vào cột trái và mở khung xem trước để kéo thả chỉnh bố cục">🎨 Chỉnh bố cục video này</button>
             <button class="btn ghost small" id="jmRerenderOpts" title="Áp dụng tùy chọn đang chọn ở cột trái (phụ đề, làm mờ chữ gốc, giọng đọc, khung hình, logo, nhạc) rồi xuất lại. Không dịch lại.">↻ Xuất lại với tùy chọn đang chọn bên trái</button>
           </div>
           <div class="source-line" id="jmSource"></div>
@@ -227,6 +321,46 @@
         <button class="btn primary small" id="jmRerender">✅ Lưu &amp; xuất lại video</button>
       </div>
       <div class="seg-list" id="jmSegs"></div>
+    </div>
+    <div class="tab-body" data-pane="clips" hidden>
+      <div class="clip-grid">
+        <div class="clip-player">
+          <video id="clipVideo" controls playsinline preload="metadata"></video>
+          <div class="timeline" id="clipTimeline" title="Bấm để tua tới vị trí đó"><div class="playhead" id="clipHead"></div></div>
+        </div>
+        <div class="clip-side">
+          <p class="hint">Chọn các đoạn muốn làm thành video ngắn riêng. Mỗi đoạn dùng lại phụ đề đã dịch và theo tùy chọn đang chọn ở cột trái.</p>
+          <div class="row-btns center">
+            <label class="inline-field">Mỗi đoạn dài khoảng
+              <select id="clipTarget">
+                <option value="30">30 giây</option>
+                <option value="45">45 giây</option>
+                <option value="60" selected>1 phút</option>
+                <option value="90">1,5 phút</option>
+                <option value="120">2 phút</option>
+                <option value="180">3 phút</option>
+              </select>
+            </label>
+          </div>
+          <div class="row-btns">
+            <button class="btn primary small" id="clipAI" type="button">🤖 AI chọn đoạn hay</button>
+            <button class="btn ghost small" id="clipEven" type="button">➗ Chia đều</button>
+          </div>
+          <div class="row-btns center">
+            <button class="btn ghost small" id="clipMarkA" type="button">⟦ Điểm đầu = vị trí đang phát</button>
+            <button class="btn ghost small" id="clipMarkB" type="button">Điểm cuối = vị trí đang phát ⟧</button>
+          </div>
+          <div class="row-btns center">
+            <span class="clip-ab" id="clipAB">Chưa đặt điểm đầu / cuối</span>
+            <button class="btn ghost small" id="clipAdd" type="button">+ Thêm đoạn này</button>
+          </div>
+          <div class="clip-list" id="clipList"></div>
+          <div class="row-btns">
+            <button class="btn primary" id="clipCreate" type="button">✂ Tạo video từ các đoạn đã chọn</button>
+            <button class="btn ghost" id="clipWhole" type="button" hidden>Xuất cả video, không cắt</button>
+          </div>
+        </div>
+      </div>
     </div>
     <div class="tab-body" data-pane="logs" hidden>
       <pre class="logs" id="jmLogs"></pre>
@@ -310,5 +444,6 @@
 
 <div class="toast" id="toast"></div>
 <script src="/app.js"></script>
+<script src="/editor.js"></script>
 </body>
 </html>

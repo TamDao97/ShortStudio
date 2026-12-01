@@ -19,7 +19,7 @@ STAGE_LABEL = {k: lbl for k, lbl, _ in pipeline.STAGES}
 TOTAL_W = sum(w for _, _, w in pipeline.STAGES)
 
 SUMMARY_KEYS = ("id", "created", "status", "stage", "stage_label", "progress", "error", "title",
-                "source", "meta", "output", "rev", "has_thumb", "source_info")
+                "source", "meta", "output", "rev", "has_thumb", "source_info", "await_clips")
 
 
 class Ctx:
@@ -120,18 +120,20 @@ class JobManager:
                 self._dirty = True
 
     # ---------- API ----------
-    def create(self, source: dict, options: dict) -> dict:
+    def create(self, source: dict, options: dict, *, source_info: dict | None = None, after: str | None = None) -> dict:
+        """Tạo công việc. after = id công việc đứng ngay trước nó trong danh sách (dùng cho các đoạn cắt)."""
         jid = uuid.uuid4().hex[:12]
         title = source.get("name") or source.get("url") or "video"
         job = {
             "id": jid, "created": time.time(), "source": source, "options": options,
             "status": "queued", "stage": "", "stage_label": "Đang chờ", "progress": 0, "error": None,
-            "title": title, "source_info": {}, "meta": None, "output": None, "logs": [],
-            "rev": 0, "approved": False, "has_thumb": False,
+            "title": title, "source_info": copy.deepcopy(source_info or {}), "meta": None, "output": None, "logs": [],
+            "rev": 0, "approved": False, "has_thumb": False, "await_clips": False,
         }
         with self.lock:
             self.jobs[jid] = job
-            self.order.insert(0, jid)
+            pos = self.order.index(after) if after in self.order else -1
+            self.order.insert(pos, jid) if pos >= 0 else self.order.insert(0, jid)
             self._dirty = True
         self.q.put(jid)
         return job
@@ -184,7 +186,7 @@ class JobManager:
                     new = {k: v for k, v in options.items() if k not in self._FIXED_ON_RERENDER}
                     j["options"] = {**(j.get("options") or {}), **new}
                     self._dirty = True
-        return self._requeue(jid, approved=True)
+        return self._requeue(jid, approved=True, await_clips=False)
 
     def cancel(self, jid):
         with self.lock:
@@ -253,6 +255,9 @@ class JobManager:
                 result = pipeline.run(snapshot, ctx)
                 if result == "review":
                     self._set(jid, status="review", stage_label="Chờ bạn duyệt phụ đề", progress=55)
+                elif result == "clips":
+                    self._set(jid, status="review", stage_label="Chờ bạn chọn đoạn cắt", progress=55,
+                              await_clips=True)
                 else:
                     with self.lock:
                         rev = (self.jobs.get(jid) or {}).get("rev", 0) + 1

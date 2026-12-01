@@ -1,6 +1,7 @@
 """Lồng tiếng Việt bằng Edge TTS (miễn phí) và ghép thành một track khớp thời gian."""
 import asyncio
 import hashlib
+import json
 import random
 import re
 import time
@@ -32,11 +33,34 @@ def _rate_str(rate: int) -> str:
 
 
 async def _synth(text: str, voice: str, rate: int, out: Path):
+    """Tạo giọng đọc + mốc thời gian từng từ (lưu cạnh file mp3, dùng cho phụ đề chạy theo từ)."""
     import edge_tts
 
     tmp = out.with_suffix(".tmp.mp3")
-    await edge_tts.Communicate(text, voice, rate=_rate_str(rate)).save(str(tmp))
+    comm = edge_tts.Communicate(text, voice, rate=_rate_str(rate), boundary="WordBoundary")
+    words = []
+    got_audio = False
+    with open(tmp, "wb") as f:
+        async for chunk in comm.stream():
+            if chunk["type"] == "audio":
+                f.write(chunk["data"])
+                got_audio = True
+            elif chunk["type"] == "WordBoundary":
+                t0 = chunk["offset"] / 1e7
+                words.append([round(t0, 3), round(t0 + chunk["duration"] / 1e7, 3), chunk["text"]])
+    if not got_audio:
+        tmp.unlink(missing_ok=True)
+        raise RuntimeError("không nhận được âm thanh")
+    out.with_suffix(".json").write_text(json.dumps(words, ensure_ascii=False), "utf-8")
     tmp.replace(out)
+
+
+def _load_words(mp3: Path) -> list | None:
+    p = mp3.with_suffix(".json")
+    try:
+        return json.loads(p.read_text("utf-8")) if p.exists() else None
+    except (OSError, ValueError):
+        return None
 
 
 async def _try_synth(text, voice, rate, path, attempts: int, cancel) -> str | None:
@@ -94,7 +118,8 @@ def synth_preview(text: str, voice: str, rate: int, out: Path):
 
 
 def build_voice_track(segs: list[dict], *, voice: str, rate: int, total: float, wd: Path,
-                      on_progress, cancel, log) -> tuple[Path, list]:
+                      on_progress, cancel, log) -> tuple[Path, list, list]:
+    """Trả về (file giọng đọc, vị trí [đầu, cuối] từng câu, mốc từng từ của từng câu)."""
     cache = wd / "tts"
     cache.mkdir(exist_ok=True)
     jobs, files = [], []
@@ -138,6 +163,7 @@ def build_voice_track(segs: list[dict], *, voice: str, rate: int, total: float, 
 
     buf = np.zeros(int((total + 1.0) * SR), dtype=np.float32)
     placements: list = []
+    word_times: list = []
     cursor = 0.0
     sped = 0
     for i, (s, p) in enumerate(zip(segs, files)):
@@ -145,9 +171,11 @@ def build_voice_track(segs: list[dict], *, voice: str, rate: int, total: float, 
             raise Cancelled()
         if p is None or not p.exists():
             placements.append(None)
+            word_times.append(None)
             continue
         audio = ffmpeg.decode_pcm(p, SR)
         dur = len(audio) / SR
+        raw_dur = dur
         start = max(float(s["start"]), cursor)
         nxt = next((float(x["start"]) for x in segs[i + 1:] if (x.get("text") or "").strip()), total)
         avail = max(nxt - start, 0.4)
@@ -162,6 +190,9 @@ def build_voice_track(segs: list[dict], *, voice: str, rate: int, total: float, 
             buf = np.concatenate([buf, np.zeros(b - len(buf), dtype=np.float32)])
         buf[a:b] += audio
         placements.append([round(start, 3), round(start + dur, 3)])
+        bounds = _load_words(p)
+        k = dur / raw_dur if raw_dur else 1.0  # câu bị tăng tốc → mốc từ co lại theo
+        word_times.append([[start + a * k, start + b * k, w] for a, b, w in bounds] if bounds else None)
         cursor = start + dur + 0.08
         on_progress(0.8 + 0.2 * (i + 1) / len(segs))
     if sped:
@@ -175,4 +206,4 @@ def build_voice_track(segs: list[dict], *, voice: str, rate: int, total: float, 
         w.setsampwidth(2)
         w.setframerate(SR)
         w.writeframes(pcm.tobytes())
-    return out, placements
+    return out, placements, word_times

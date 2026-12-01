@@ -37,7 +37,8 @@ META_SYSTEM = """You write the post text for Vietnamese TikTok / Facebook Reels 
 Given what the video says and its original title, write in Vietnamese:
 - title: a short hook title, at most 80 characters, that makes people curious without misrepresenting the video.
 - caption: one or two short, engaging sentences describing the video (emoji allowed, at most 2).
-- hashtags: 4 to 7 hashtags relevant to the topic, each starting with # and without spaces; mix topic tags with common Vietnamese short-video tags."""
+- hashtags: 4 to 7 hashtags relevant to the topic, each starting with # and without spaces; mix topic tags with common Vietnamese short-video tags.
+- hook: a very short text shown big on screen during the first seconds, at most 45 characters, no emoji, no hashtags; it must make viewers want to keep watching."""
 
 _LINES_SCHEMA = {
     "type": "object",
@@ -62,8 +63,9 @@ _META_SCHEMA = {
         "title": {"type": "string"},
         "caption": {"type": "string"},
         "hashtags": {"type": "array", "items": {"type": "string"}},
+        "hook": {"type": "string"},
     },
-    "required": ["title", "caption", "hashtags"],
+    "required": ["title", "caption", "hashtags", "hook"],
     "additionalProperties": False,
 }
 
@@ -265,7 +267,11 @@ def make_meta(*, provider: str, s: dict, source_title: str, lines: list[str], lo
             for t in tags_default:
                 if t.lower() not in (x.lower() for x in tags):
                     tags.append(t)
-            return {"title": d.get("title", "").strip()[:100], "caption": d.get("caption", "").strip(), "hashtags": tags}
+            title = d.get("title", "").strip()[:100]
+            hook = d.get("hook", "").strip()
+            if not hook or _CJK.search(hook):
+                hook = title
+            return {"title": title, "caption": d.get("caption", "").strip(), "hashtags": tags, "hook": hook[:70]}
         except UserError as e:
             log(f"Không viết được tiêu đề bằng {name}: {e}")
     # Cách đơn giản: lấy tiêu đề gốc (dịch bằng Google nếu có key)
@@ -280,4 +286,5 @@ def make_meta(*, provider: str, s: dict, source_title: str, lines: list[str], lo
         title = ""  # tiêu đề gốc chưa dịch được → dùng câu thoại đầu tiên
     first = next((t for t in lines if t), "")
     title = title or first
-    return {"title": title[:100], "caption": first[:150] if first != title else "", "hashtags": tags_default}
+    return {"title": title[:100], "caption": first[:150] if first != title else "", "hashtags": tags_default,
+            "hook": title[:70]}
