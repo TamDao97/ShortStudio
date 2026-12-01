@@ -155,7 +155,9 @@ def render(src: Path, media: dict, o: dict, s: dict, wd: Path, voice_wav: Path |
     # 5) Âm thanh
     fmt = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"
     bg = []  # nền: tiếng gốc (hoặc nhạc nền gốc đã tách giọng) + nhạc nền chèn thêm
-    if bg_wav and voice_wav:
+    if o.get("mute_orig"):
+        log("Tắt âm thanh gốc của video")
+    elif bg_wav and voice_wav:
         inputs += ["-i", str(bg_wav)]
         vol = o.get("bg_volume", 70) / 100
         if vol > 0:

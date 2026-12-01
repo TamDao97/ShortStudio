@@ -34,6 +34,11 @@ không ưng → **Tạo video**. Mỗi đoạn tự có "Phần 1, 2…" và "Xe
 **Tách bỏ giọng nói gốc** (mục Lồng tiếng, bật sẵn): AI xóa giọng tiếng nước ngoài, giữ nhạc nền và tiếng động,
 nên giọng Việt nghe sạch như lồng tiếng thật. Tốn thêm khoảng 1,5 lần thời lượng video.
 
+## Video không lời (chỉ có nhạc)
+Làm video như bình thường. Xong thì **Xem & đăng → tab Phụ đề**, gõ lời bình (mỗi câu kết thúc bằng dấu chấm),
+xem dòng ước lượng thời gian để lời không dài hơn video, rồi bấm **🎙 Lưu lời thoại & lồng tiếng**.
+Muốn thay nhạc gốc: mục **Logo & nhạc nền** → chọn nhạc của bạn + bật **Tắt hẳn âm thanh gốc của video**.
+
 Video xuất ra nằm trong thư mục `output\<ngày>\` (kèm ảnh bìa .jpg và nội dung đăng .txt).
 
 ## Các bước tool làm tự động

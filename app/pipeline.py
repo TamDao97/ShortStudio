@@ -66,6 +66,35 @@ def write_outputs_text(job: dict, o: dict):
         Path(out["txt"]).write_text(compose_post(job.get("meta"), job, o) + "\n", "utf-8")
 
 
+SYLLABLES_PER_SEC = 3.0  # tốc độ đọc của giọng AI tiếng Việt ở tốc độ +0%
+
+
+def script_segments(text: str, rate: int = 10, start: float = 0.4) -> list[dict]:
+    """Chia lời thoại tự viết thành câu (theo dấu câu / xuống dòng), ước lượng thời điểm đọc nối tiếp nhau."""
+    parts = []
+    for line in re.split(r"\n+", text or ""):
+        for sent in re.split(r"(?<=[.!?…])\s+", line.strip()):
+            sent = sent.strip()
+            # câu quá dài → ngắt ở dấu phẩy để phụ đề không quá nhiều dòng
+            while len(sent) > 110 and "," in sent[30:100]:
+                cut = sent.rfind(",", 30, 100) + 1
+                parts.append(sent[:cut].strip())
+                sent = sent[cut:].strip()
+            if sent:
+                parts.append(sent)
+    speed = SYLLABLES_PER_SEC * (1 + rate / 100)
+    segs, t = [], start
+    for k, sent in enumerate(parts):
+        dur = max(0.8, len(sent.split()) / speed + 0.2)
+        segs.append({"id": k, "start": round(t, 3), "end": round(t + dur, 3), "src": "", "text": sent, "narr": True})
+        t += dur + 0.25
+    return segs
+
+
+def is_narration(segs: list[dict]) -> bool:
+    return bool(segs) and all(x.get("narr") for x in segs)
+
+
 def overlay_title(job: dict, o: dict) -> str:
     """Chữ tiêu đề hiện trên video (hook do AI viết, hoặc tiêu đề) + "Phần k" nếu là đoạn cắt từ video dài."""
     meta = job.get("meta") or {}
@@ -173,6 +202,9 @@ def run(job: dict, ctx) -> str:
     # ---------- 2. Nhận dạng giọng nói ----------
     need_text = bool(o["subtitles"] or o["dub"])
     segs = load_segments(job["id"])
+    if not segs and job.get("script"):  # lời thoại tự viết (vd. sau khi bấm "làm lại từ đầu")
+        segs = script_segments(job["script"], int(o["voice_rate"]))
+        save_segments(job["id"], segs)
     src_lang = None
     if need_text and not segs and media["has_audio"]:
         ctx.stage("transcribe")
@@ -253,11 +285,19 @@ def run(job: dict, ctx) -> str:
         ctx.stage("tts")
         voice_wav, placements, word_times = tts.build_voice_track(segs, voice=o["voice"], rate=int(o["voice_rate"]),
                                                       total=media["duration"], wd=wd, on_progress=ctx.progress,
-                                                      cancel=ctx.cancel, log=ctx.log)
+                                                      cancel=ctx.cancel, log=ctx.log,
+                                                      pitch=int(o.get("voice_pitch", 0)))
 
     # ---------- Tách giọng gốc, giữ nhạc nền + tiếng động ----------
     bg_wav = None
-    if voice_wav and o.get("remove_vocals") and media["has_audio"] and o.get("bg_volume", 70) > 0:
+    narration = is_narration(segs)
+    if narration:
+        # lời thoại tự viết trên video không lời: tiếng gốc chỉ là nhạc → giữ ở mức nhạc nền, không cần tách giọng
+        o = {**o, "orig_volume": o.get("bg_volume", 70)}
+        if voice_wav:
+            ctx.log("Lồng tiếng theo lời thoại bạn tự viết")
+    if voice_wav and o.get("remove_vocals") and not narration and not o.get("mute_orig") \
+            and media["has_audio"] and o.get("bg_volume", 70) > 0:
         inst = wd / "instrumental.wav"
         if not inst.exists():
             ctx.stage("separate")

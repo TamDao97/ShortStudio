@@ -313,7 +313,7 @@ $("#btnVoicePreview").addEventListener("click", async () => {
   const btn = $("#btnVoicePreview");
   btn.disabled = true;
   try {
-    const res = await api(`/api/tts-preview?voice=${encodeURIComponent(o.voice)}&rate=${o.voice_rate}`);
+    const res = await api(`/api/tts-preview?voice=${encodeURIComponent(o.voice)}&rate=${o.voice_rate}&pitch=${o.voice_pitch || 0}`);
     const blob = await res.blob();
     previewAudio?.pause();
     previewAudio = new Audio(URL.createObjectURL(blob));
@@ -358,18 +358,54 @@ function fillVideo(j) {
   } else { v.removeAttribute("src"); v.load(); }
 }
 
+// Video không lời: cho tự viết lời thoại (tool lồng tiếng + chạy phụ đề theo từ)
+let scriptMode = false;
+function scriptEstimate() {
+  const text = $("#jmScript").value.trim();
+  const box = $("#jmScriptEst");
+  if (!text) { box.textContent = ""; box.className = "script-est"; return; }
+  const rate = Number(openJobData?.options?.voice_rate ?? 10);
+  const words = text.split(/\s+/).length;
+  const sentences = text.split(/[.!?…\n]+/).filter((x) => x.trim()).length;
+  const secs = words / (3 * (1 + rate / 100)) + sentences * 0.45 + 0.4;
+  const dur = openJobData?.duration || 0;
+  const over = dur && secs > dur;
+  box.className = `script-est${over ? " over" : ""}`;
+  box.textContent = `Giọng AI đọc khoảng ${secs.toFixed(0)} giây · video dài ${dur.toFixed(0)} giây` +
+    (over ? " — lời thoại dài hơn video, phần cuối sẽ bị cắt. Hãy rút gọn." : "");
+}
+$("#jmScript").addEventListener("input", scriptEstimate);
+
 function fillSegments(j) {
   const box = $("#jmSegs");
+  const narr = j.segments?.length > 0 && j.segments.every((x) => x.narr);
+  scriptMode = !!j.duration && !["running", "queued"].includes(j.status) && (!j.segments?.length || narr);
+  $("#jmScriptBox").hidden = !scriptMode;
+  $("#jmSubsHint").hidden = scriptMode;
+  if (scriptMode) {
+    $("#jmScript").value = j.script ?? (narr ? j.segments.map((x) => x.text).join("\n") : "");
+    scriptEstimate();
+    box.innerHTML = "";
+    return;
+  }
   if (!j.segments?.length) {
     box.innerHTML = `<p class="hint">Chưa có phụ đề (video chưa xử lý tới bước dịch, hoặc không có lời thoại).</p>`;
     return;
   }
+  const voiceOpts = `<option value="">Giọng chính</option>` + $('[data-opt="voice"]').innerHTML.replace(/ selected(="")?/g, "");
   box.innerHTML = j.segments.map((s) => `
     <div class="seg" data-id="${s.id}">
       <div class="seg-time">${fmtTime(s.start)}<br>${fmtTime(s.end)}</div>
       <div class="seg-src">${esc(s.src)}</div>
-      <textarea rows="1">${esc(s.text)}</textarea>
+      <div class="seg-edit">
+        <textarea rows="1">${esc(s.text)}</textarea>
+        <select class="seg-voice${s.voice ? " set" : ""}" title="Giọng đọc cho câu này">${voiceOpts}</select>
+      </div>
     </div>`).join("");
+  for (const el of $$(".seg", box)) {
+    const s = j.segments.find((x) => String(x.id) === el.dataset.id);
+    $(".seg-voice", el).value = s?.voice || "";
+  }
   for (const ta of $$("textarea", box)) { ta.style.height = "auto"; ta.style.height = `${ta.scrollHeight + 2}px`; }
 }
 
@@ -389,7 +425,8 @@ async function openJob(id, tab = "result") {
     const info = j.source_info || {};
     const url = info.webpage_url || j.source?.url;
     $("#jmSource").innerHTML = url ? `Nguồn: <a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>` : "";
-    $("#jmRerender").textContent = j.status === "review" ? "✅ Duyệt & xuất video" : "✅ Lưu & xuất lại video";
+    $("#jmRerender").textContent = scriptMode ? "🎙 Lưu lời thoại & lồng tiếng"
+      : j.status === "review" ? "✅ Duyệt & xuất video" : "✅ Lưu & xuất lại video";
     showTab(tab);
     $("#jobModal").hidden = false;
   } catch (err) { toast(err.message, "error"); }
@@ -438,7 +475,19 @@ $("#jmRerenderOpts").addEventListener("click", async () => {
 });
 
 $("#jmRerender").addEventListener("click", async () => {
-  const segments = $$("#jmSegs .seg").map((el) => ({ id: Number(el.dataset.id), text: $("textarea", el).value }));
+  if (scriptMode) {
+    try {
+      const text = $("#jmScript").value;
+      await api(`/api/jobs/${openJobId}/script`, { method: "POST", json: { text } });
+      await api(`/api/jobs/${openJobId}/rerender`, { method: "POST", json: text.trim() ? { options: { dub: true } } : null });
+      toast(text.trim() ? "Đang lồng tiếng theo lời thoại của bạn…" : "Đã bỏ lời thoại, đang xuất lại…", "ok");
+      closeModals();
+      refreshJobs();
+    } catch (err) { toast(err.message, "error"); }
+    return;
+  }
+  const segments = $$("#jmSegs .seg").map((el) => ({ id: Number(el.dataset.id), text: $("textarea", el).value,
+    voice: $(".seg-voice", el).value }));
   try {
     if (segments.length) await api(`/api/jobs/${openJobId}/segments`, { method: "POST", json: { segments } });
     await api(`/api/jobs/${openJobId}/rerender`, { method: "POST" });
@@ -532,3 +581,8 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal
   setInterval(refreshJobs, 1500);
   setInterval(loadHealth, 30000);
 })();
+
+// Đánh dấu câu đã chọn giọng riêng
+$("#jmSegs").addEventListener("change", (e) => {
+  if (e.target.matches(".seg-voice")) e.target.classList.toggle("set", !!e.target.value);
+});

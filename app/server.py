@@ -102,14 +102,14 @@ def upload_asset(kind: str, file: UploadFile = File(...)):
 
 
 @app.get("/api/tts-preview")
-def tts_preview(voice: str = "vi-VN-HoaiMyNeural", rate: int = 10,
+def tts_preview(voice: str = "vi-VN-HoaiMyNeural", rate: int = 10, pitch: int = 0,
                 text: str = "Xin chào các bạn, đây là giọng đọc thử cho video của mình."):
     if voice not in tts.VOICES:
         raise HTTPException(400, "Giọng đọc không hợp lệ")
     with tempfile.TemporaryDirectory() as td:
         out = Path(td) / "preview.mp3"
         try:
-            tts.synth_preview(text[:300], voice, rate, out)
+            tts.synth_preview(text[:300], voice, rate, out, max(-30, min(30, pitch)))
         except Exception as e:
             raise HTTPException(502, f"Không tạo được giọng đọc (kiểm tra mạng): {e}")
         return Response(out.read_bytes(), media_type="audio/mpeg")
@@ -169,6 +169,11 @@ def job_detail(jid: str):
     j = _job_or_404(jid)
     j["segments"] = pipeline.load_segments(jid)
     j["post_text"] = pipeline.compose_post(j.get("meta"), j, j.get("options") or {})
+    src = download.find_source(pipeline.work_dir(jid))
+    try:
+        j["duration"] = preview._probe(src)["duration"] if src else None
+    except UserError:
+        j["duration"] = None
     return j
 
 
@@ -202,12 +207,44 @@ def job_segments(jid: str, body: dict = Body(...)):
     if j["status"] == "running":
         raise HTTPException(409, "Video đang xử lý, hãy đợi xong rồi sửa")
     segs = pipeline.load_segments(jid)
-    edits = {int(x["id"]): str(x.get("text", "")) for x in body.get("segments") or []}
+    edits = {int(x["id"]): x for x in body.get("segments") or []}
     for s in segs:
-        if s["id"] in edits:
-            s["text"] = edits[s["id"]].strip()
+        e = edits.get(s["id"])
+        if not e:
+            continue
+        if "text" in e:
+            s["text"] = str(e.get("text", "")).strip()
+        if "voice" in e:  # giọng riêng cho câu này ("" = giọng chính)
+            v = str(e.get("voice") or "")
+            if v in tts.VOICES:
+                s["voice"] = v
+            else:
+                s.pop("voice", None)
     pipeline.save_segments(jid, segs)
     return {"ok": True, "count": len(segs)}
+
+
+@app.post("/api/jobs/{jid}/script")
+def job_script(jid: str, body: dict = Body(...)):
+    """Lời thoại tự viết cho video không lời: chia câu, lưu thành phụ đề để lồng tiếng + chạy chữ theo từ."""
+    j = _job_or_404(jid)
+    if j["status"] in ("running", "queued"):
+        raise HTTPException(409, "Video đang xử lý, hãy đợi xong rồi sửa")
+    segs = pipeline.load_segments(jid)
+    if segs and not pipeline.is_narration(segs):
+        raise HTTPException(400, "Video này đã có lời thoại gốc — hãy sửa phụ đề ở bảng bên dưới")
+    if not download.find_source(pipeline.work_dir(jid)):
+        raise HTTPException(400, "Video gốc chưa tải xong")
+    text = str(body.get("text") or "").strip()[:5000]
+    rate = int((j.get("options") or {}).get("voice_rate", 10))
+    new = pipeline.script_segments(text, rate)
+    pipeline.save_segments(jid, new)
+    # bước nhận dạng giọng nói coi như đã xong (video không lời) để lần xuất sau không chạy lại
+    tr = pipeline.work_dir(jid) / "transcript.json"
+    if not tr.exists():
+        tr.write_text('{"language": "vi", "segments": []}', "utf-8")
+    manager._set(jid, script=text)
+    return {"ok": True, "segments": new}
 
 
 @app.post("/api/jobs/{jid}/meta")

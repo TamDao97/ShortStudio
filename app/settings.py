@@ -36,6 +36,7 @@ DEFAULT_OPTIONS = {
     "dub": True,
     "voice": "vi-VN-HoaiMyNeural",
     "voice_rate": 10,            # %
+    "voice_pitch": 0,            # Hz: âm = trầm hơn, dương = cao / trẻ hơn
     "orig_volume": 15,           # % âm lượng tiếng gốc khi lồng tiếng (khi không tách giọng)
     "remove_vocals": True,       # tách bỏ giọng nói gốc, giữ nhạc nền + tiếng động (khi lồng tiếng)
     "bg_volume": 70,             # % âm lượng nhạc nền gốc sau khi tách giọng
@@ -47,6 +48,7 @@ DEFAULT_OPTIONS = {
     "logo_opacity": 90,
     "music": "",
     "music_volume": 12,
+    "mute_orig": False,          # tắt hẳn âm thanh gốc (thay bằng nhạc nền của mình)
     "auto_meta": True,
     "credit_source": True,
 }

@@ -145,13 +145,31 @@
         <div class="grid2">
           <label class="field"><span>Giọng đọc</span>
             <select data-opt="voice">
-              <option value="vi-VN-HoaiMyNeural">Hoài My (nữ)</option>
-              <option value="vi-VN-NamMinhNeural">Nam Minh (nam)</option>
+              <optgroup label="Giọng Việt (tự nhiên nhất)">
+                <option value="vi-VN-HoaiMyNeural">Hoài My (nữ)</option>
+                <option value="vi-VN-NamMinhNeural">Nam Minh (nam)</option>
+              </optgroup>
+              <optgroup label="Giọng nữ khác (có thể hơi lơ lớ, nên nghe thử)">
+                <option value="en-US-AvaMultilingualNeural">Ava (nữ, truyền cảm)</option>
+                <option value="en-US-EmmaMultilingualNeural">Emma (nữ, vui tươi)</option>
+                <option value="fr-FR-VivienneMultilingualNeural">Vivienne (nữ, nhẹ nhàng)</option>
+                <option value="pt-BR-ThalitaMultilingualNeural">Thalita (nữ, thân thiện)</option>
+              </optgroup>
+              <optgroup label="Giọng nam khác (có thể hơi lơ lớ, nên nghe thử)">
+                <option value="en-US-AndrewMultilingualNeural">Andrew (nam, ấm áp)</option>
+                <option value="en-US-BrianMultilingualNeural">Brian (nam, thoải mái)</option>
+                <option value="en-AU-WilliamMultilingualNeural">William (nam, trầm)</option>
+                <option value="fr-FR-RemyMultilingualNeural">Rémy (nam, nhanh nhẹn)</option>
+                <option value="it-IT-GiuseppeMultilingualNeural">Giuseppe (nam, rõ ràng)</option>
+                <option value="ko-KR-HyunsuMultilingualNeural">Hyunsu (nam, trẻ)</option>
+              </optgroup>
             </select>
           </label>
           <div class="field"><span>&nbsp;</span><button class="btn ghost" id="btnVoicePreview" type="button">🔊 Nghe thử</button></div>
         </div>
         <label class="field range"><span>Tốc độ đọc <output data-for="voice_rate" data-unit="%" data-sign="1"></output></span><input type="range" min="-20" max="40" data-opt="voice_rate"></label>
+        <label class="field range"><span>Cao độ giọng (âm = trầm hơn, dương = cao / trẻ hơn) <output data-for="voice_pitch" data-unit=" Hz" data-sign="1"></output></span><input type="range" min="-25" max="25" data-opt="voice_pitch"></label>
+        <p class="hint">Phim có nhiều nhân vật: mở video → tab <b>Phụ đề</b> → chọn giọng riêng cho từng câu.</p>
         <label class="check"><input type="checkbox" data-opt="remove_vocals"> Tách bỏ giọng nói gốc, giữ nhạc nền &amp; tiếng động</label>
         <p class="hint" data-show-if="remove_vocals">AI chạy trên máy, nghe sạch như lồng tiếng chuyên nghiệp. Tốn thêm khoảng 1,5 lần thời lượng video (lần đầu tải mô hình 65 MB).</p>
         <label class="field range" data-show-if="remove_vocals"><span>Âm lượng nhạc nền gốc <output data-for="bg_volume" data-unit="%"></output></span><input type="range" min="0" max="100" data-opt="bg_volume"></label>
@@ -200,6 +218,8 @@
       <div data-show-if="music" class="sub-block">
         <label class="field range"><span>Âm lượng nhạc nền <output data-for="music_volume" data-unit="%"></output></span><input type="range" min="0" max="60" data-opt="music_volume"></label>
       </div>
+      <label class="check"><input type="checkbox" data-opt="mute_orig"> Tắt hẳn âm thanh gốc của video</label>
+      <p class="hint" data-show-if="mute_orig">Chỉ còn nhạc nền bạn chọn ở trên và giọng đọc AI. Dùng khi muốn thay nhạc gốc bằng nhạc của mình (nhạc bạn có quyền dùng).</p>
     </details>
 
     <details class="group">
@@ -317,8 +337,13 @@
     </div>
     <div class="tab-body" data-pane="subs" hidden>
       <div class="subs-head">
-        <p class="hint">Sửa câu tiếng Việt bên phải. Xóa trắng một câu để bỏ câu đó. Sau đó bấm <b>Lưu &amp; xuất lại</b>.</p>
+        <p class="hint" id="jmSubsHint">Sửa câu tiếng Việt bên phải. Xóa trắng một câu để bỏ câu đó. Sau đó bấm <b>Lưu &amp; xuất lại</b>.</p>
         <button class="btn primary small" id="jmRerender">✅ Lưu &amp; xuất lại video</button>
+      </div>
+      <div class="script-box" id="jmScriptBox" hidden>
+        <p class="hint">Video này không có lời thoại. Bạn có thể <b>tự viết lời bình</b>: tool sẽ lồng giọng AI và chạy phụ đề theo từng từ, nhạc gốc giữ lại làm nhạc nền. Mỗi câu kết thúc bằng dấu chấm hoặc xuống dòng. Xóa trắng rồi lưu = bỏ lời thoại.</p>
+        <textarea id="jmScript" rows="9" placeholder="Nhìn cái chong chóng này xem. Chỉ cần xoay nhẹ là nó bay vút lên trời!&#10;Bạn đã từng chơi món đồ chơi tuổi thơ này chưa?"></textarea>
+        <div class="script-est" id="jmScriptEst"></div>
       </div>
       <div class="seg-list" id="jmSegs"></div>
     </div>

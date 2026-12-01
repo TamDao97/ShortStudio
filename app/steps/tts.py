@@ -13,9 +13,20 @@ import numpy as np
 from .. import ffmpeg
 from ..errors import Cancelled, UserError
 
+# Giọng Việt gốc + giọng "đa ngôn ngữ" của Microsoft cũng đọc được tiếng Việt (có thể hơi lơ lớ, nên nghe thử)
 VOICES = {
     "vi-VN-HoaiMyNeural": "Hoài My (nữ)",
     "vi-VN-NamMinhNeural": "Nam Minh (nam)",
+    "en-US-AvaMultilingualNeural": "Ava (nữ, truyền cảm)",
+    "en-US-EmmaMultilingualNeural": "Emma (nữ, vui tươi)",
+    "fr-FR-VivienneMultilingualNeural": "Vivienne (nữ, nhẹ nhàng)",
+    "pt-BR-ThalitaMultilingualNeural": "Thalita (nữ, thân thiện)",
+    "en-US-AndrewMultilingualNeural": "Andrew (nam, ấm áp)",
+    "en-US-BrianMultilingualNeural": "Brian (nam, thoải mái)",
+    "en-AU-WilliamMultilingualNeural": "William (nam, trầm)",
+    "fr-FR-RemyMultilingualNeural": "Rémy (nam, nhanh nhẹn)",
+    "it-IT-GiuseppeMultilingualNeural": "Giuseppe (nam, rõ ràng)",
+    "ko-KR-HyunsuMultilingualNeural": "Hyunsu (nam, trẻ)",
 }
 SR = 24000
 MAX_TEMPO = 1.45  # tăng tốc tối đa để câu đọc vừa khung thời gian
@@ -32,12 +43,16 @@ def _rate_str(rate: int) -> str:
     return f"{int(rate):+d}%"
 
 
-async def _synth(text: str, voice: str, rate: int, out: Path):
+def _pitch_str(pitch: int) -> str:
+    return f"{int(pitch):+d}Hz"
+
+
+async def _synth(text: str, voice: str, rate: int, out: Path, pitch: int = 0):
     """Tạo giọng đọc + mốc thời gian từng từ (lưu cạnh file mp3, dùng cho phụ đề chạy theo từ)."""
     import edge_tts
 
     tmp = out.with_suffix(".tmp.mp3")
-    comm = edge_tts.Communicate(text, voice, rate=_rate_str(rate), boundary="WordBoundary")
+    comm = edge_tts.Communicate(text, voice, rate=_rate_str(rate), pitch=_pitch_str(pitch), boundary="WordBoundary")
     words = []
     got_audio = False
     with open(tmp, "wb") as f:
@@ -63,14 +78,14 @@ def _load_words(mp3: Path) -> list | None:
         return None
 
 
-async def _try_synth(text, voice, rate, path, attempts: int, cancel) -> str | None:
+async def _try_synth(text, voice, rate, pitch, path, attempts: int, cancel) -> str | None:
     """Thử tạo giọng đọc nhiều lần (dịch vụ Edge TTS hay ngắt kết nối). Trả về lỗi cuối cùng hoặc None."""
     err = None
     for attempt in range(attempts):
         if cancel.is_set():
             return "cancelled"
         try:
-            await asyncio.wait_for(_synth(text, voice, rate, path), timeout=30)
+            await asyncio.wait_for(_synth(text, voice, rate, path, pitch), timeout=30)
             return None
         except Exception as e:  # mạng chập chờn → chờ lâu dần rồi thử lại
             err = str(e) or type(e).__name__
@@ -78,25 +93,26 @@ async def _try_synth(text, voice, rate, path, attempts: int, cancel) -> str | No
     return err
 
 
-async def _synth_many(items, voice, rate, on_done, cancel, log):
+async def _synth_many(items, rate, pitch, on_done, cancel, log):
+    """items = [(câu, giọng, file)]."""
     sem = asyncio.Semaphore(2)
     failed = []
 
-    async def one(text, path):
+    async def one(text, voice, path):
         async with sem:
-            err = await _try_synth(text, voice, rate, path, 4, cancel)
+            err = await _try_synth(text, voice, rate, pitch, path, 4, cancel)
             if err:
-                failed.append((text, path, err))
+                failed.append((text, voice, path, err))
             else:
                 on_done()
 
-    await asyncio.gather(*(one(t, p) for t, p in items))
+    await asyncio.gather(*(one(t, v, p) for t, v, p in items))
     errors = []
     if failed and not cancel.is_set():
         log(f"Dịch vụ giọng đọc chập chờn — thử lại lần lượt {len(failed)} câu…")
-        for text, path, _ in failed:
+        for text, voice, path, _ in failed:
             await asyncio.sleep(3)
-            err = await _try_synth(text, voice, rate, path, 4, cancel)
+            err = await _try_synth(text, voice, rate, pitch, path, 4, cancel)
             if err:
                 errors.append(err)
             else:
@@ -104,12 +120,10 @@ async def _synth_many(items, voice, rate, on_done, cancel, log):
     return errors
 
 
-def synth_preview(text: str, voice: str, rate: int, out: Path):
-    import time
-
+def synth_preview(text: str, voice: str, rate: int, out: Path, pitch: int = 0):
     for attempt in range(3):
         try:
-            asyncio.run(_synth(_clean(text), voice, rate, out))
+            asyncio.run(_synth(_clean(text), voice, rate, out, pitch))
             return
         except Exception:
             if attempt == 2:
@@ -118,8 +132,9 @@ def synth_preview(text: str, voice: str, rate: int, out: Path):
 
 
 def build_voice_track(segs: list[dict], *, voice: str, rate: int, total: float, wd: Path,
-                      on_progress, cancel, log) -> tuple[Path, list, list]:
-    """Trả về (file giọng đọc, vị trí [đầu, cuối] từng câu, mốc từng từ của từng câu)."""
+                      on_progress, cancel, log, pitch: int = 0) -> tuple[Path, list, list]:
+    """Trả về (file giọng đọc, vị trí [đầu, cuối] từng câu, mốc từng từ của từng câu).
+    Câu nào có "voice" riêng (chọn ở tab Phụ đề) thì đọc bằng giọng đó, còn lại dùng giọng chính."""
     cache = wd / "tts"
     cache.mkdir(exist_ok=True)
     jobs, files = [], []
@@ -132,11 +147,13 @@ def build_voice_track(segs: list[dict], *, voice: str, rate: int, total: float, 
         if not text:
             files.append(None)
             continue
-        h = hashlib.sha1(f"{voice}|{rate}|{text}".encode("utf-8")).hexdigest()[:16]
+        v = s.get("voice") if s.get("voice") in VOICES else voice
+        key = f"{v}|{rate}|{text}" if not pitch else f"{v}|{rate}|{pitch}|{text}"
+        h = hashlib.sha1(key.encode("utf-8")).hexdigest()[:16]
         p = cache / f"{h}.mp3"
         files.append(p)
         if not p.exists():
-            jobs.append((text, p))
+            jobs.append((text, v, p))
 
     if skipped_cjk:
         log(f"Bỏ qua lồng tiếng {skipped_cjk} câu vì vẫn còn chữ Trung/Nhật/Hàn (chưa được dịch)")
@@ -144,7 +161,8 @@ def build_voice_track(segs: list[dict], *, voice: str, rate: int, total: float, 
         raise UserError("Không có câu tiếng Việt nào để lồng tiếng. Hãy chọn cách dịch sang tiếng Việt, "
                         "hoặc tắt \"Lồng tiếng\".")
     if jobs:
-        log(f"Đang tạo giọng đọc cho {len(jobs)} câu ({VOICES.get(voice, voice)})…")
+        used = sorted({VOICES.get(v, v) for _, v, _ in jobs})
+        log(f"Đang tạo giọng đọc cho {len(jobs)} câu ({', '.join(used)})…")
         done = [0]
 
         def tick():
@@ -152,7 +170,7 @@ def build_voice_track(segs: list[dict], *, voice: str, rate: int, total: float, 
             on_progress(0.8 * done[0] / len(jobs))
 
         t0 = time.time()
-        errors = asyncio.run(_synth_many(jobs, voice, rate, tick, cancel, log))
+        errors = asyncio.run(_synth_many(jobs, rate, pitch, tick, cancel, log))
         log(f"Tạo giọng đọc mất {time.time() - t0:.0f}s")
         if cancel.is_set():
             raise Cancelled()
@@ -177,7 +195,12 @@ def build_voice_track(segs: list[dict], *, voice: str, rate: int, total: float, 
         dur = len(audio) / SR
         raw_dur = dur
         start = max(float(s["start"]), cursor)
-        nxt = next((float(x["start"]) for x in segs[i + 1:] if (x.get("text") or "").strip()), total)
+        if s.get("narr"):
+            # lời thoại tự viết: đọc nối tiếp nhau với nhịp tự nhiên, chỉ tăng tốc khi vượt quá độ dài video
+            nxt = total
+            start = max(float(s["start"]), cursor + (0.25 if i else 0.0))
+        else:
+            nxt = next((float(x["start"]) for x in segs[i + 1:] if (x.get("text") or "").strip()), total)
         avail = max(nxt - start, 0.4)
         if dur > avail:
             tempo = min(dur / avail, MAX_TEMPO)

@@ -32,14 +32,15 @@ Google Cloud Translation là tùy chọn trả phí, không bắt buộc.
 | **Nguồn video** | Dán link (Bilibili, TikTok, YouTube…, nhiều link một lúc) hoặc kéo thả file từ máy. Link Douyin dạng `?modal_id=` được tự chuẩn hóa, nhưng Douyin chặn tải tự động — xem [mục 11](#11-giới-hạn--những-gì-tool-cố-ý-không-làm). |
 | **Nhận dạng giọng nói** | Whisper `large-v3-turbo` chạy trên CPU, tự nhận diện ngôn ngữ, tự lọc câu "ảo giác" khi gặp nhạc nền. |
 | **Dịch sang tiếng Việt** | Mặc định **AI miễn phí Qwen3 8B** (qua Ollama). Tùy chọn: Claude AI, Google Cloud Translation, hoặc không dịch. Câu dịch còn sót chữ Trung/Nhật/Hàn được tự dịch lại. |
-| **Lồng tiếng** | Giọng AI tiếng Việt (Hoài My — nữ, Nam Minh — nam), tự khớp thời gian với lời gốc, tự tăng tốc nhẹ câu dài. **Tách bỏ giọng nói gốc bằng AI chạy trên máy** (mô hình MDX-Net), giữ nguyên nhạc nền & tiếng động; tự hạ nhạc khi giọng đọc cất lên. |
+| **Lồng tiếng** | 12 giọng AI: Hoài My, Nam Minh (giọng Việt) + 10 giọng đa ngôn ngữ của Microsoft đọc được tiếng Việt; chỉnh tốc độ và cao độ; **chọn giọng riêng cho từng câu** (phim nhiều nhân vật) ở tab Phụ đề; tự khớp thời gian với lời gốc, tự tăng tốc nhẹ câu dài. **Tách bỏ giọng nói gốc bằng AI chạy trên máy** (mô hình MDX-Net), giữ nguyên nhạc nền & tiếng động; tự hạ nhạc khi giọng đọc cất lên. |
 | **Phụ đề** | 4 kiểu chữ, chỉnh cỡ chữ / vị trí, tự ngắt câu dài thành tối đa 2 dòng. Hiệu ứng kiểu CapCut: **tô sáng từ đang đọc** (khớp đúng từng từ của giọng AI) hoặc **bật từng cụm 2–4 từ**. |
 | **Tiêu đề hook** | AI viết một câu hook ngắn, hiện chữ lớn vài giây đầu video hoặc cố định ở vùng trống phía trên. |
 | **Xem trước bố cục** | Ảnh xem trước dựng đúng như video xuất ra; **kéo thả trực tiếp** phụ đề, vùng làm mờ, tiêu đề, logo trên hình. |
 | **Cắt & chia video dài** | Chọn đoạn bằng tay, **AI chọn các đoạn hay**, hoặc chia đều; mỗi đoạn thành một video ngắn riêng, dùng lại phụ đề đã dịch, tự ghi "Phần k" và "Xem tiếp Phần k+1". |
 | **Làm mờ chữ gốc** | **Tự tìm vị trí phụ đề in sẵn trên hình** bằng nhận dạng chữ (OCR, chạy trên máy), làm mờ đúng vùng chữ rồi đặt phụ đề Việt đè lên đúng chỗ đó. Phân biệt được phụ đề (chữ đổi theo lời nói) với tiêu đề/logo/đồng hồ (chữ đứng yên hoặc nằm ở góc). Có chế độ chỉnh tay bằng thanh trượt. |
 | **Khung hình** | 9:16 nền mờ (khuyên dùng cho video ngang), 9:16 cắt giữa, hoặc giữ nguyên. |
-| **Thương hiệu** | Chèn logo (vị trí, kích thước, độ trong) và nhạc nền lặp lại. |
+| **Thương hiệu** | Chèn logo (vị trí, kích thước, độ trong) và nhạc nền lặp lại; có thể tắt hẳn âm thanh gốc để thay bằng nhạc của mình. |
+| **Video không lời** | Tự viết lời bình ở tab **Phụ đề**: tool lồng giọng AI, chạy phụ đề theo từng từ, nhạc gốc giữ làm nhạc nền. |
 | **Âm thanh** | Chuẩn hóa âm lượng −14 LUFS (mức khuyến nghị cho mạng xã hội). |
 | **Nội dung đăng** | AI viết tiêu đề, mô tả, hashtag (hashtag không dấu) + dòng ghi nguồn video gốc. Sao chép 1 chạm. |
 | **Duyệt & sửa** | Tùy chọn dừng lại cho bạn sửa phụ đề trước khi xuất; sửa xong xuất lại chỉ mất vài giây. Video đã làm có thể **xuất lại với tùy chọn mới** (kiểu phụ đề, làm mờ, giọng, khung hình, logo…) mà không phải dịch lại. |
