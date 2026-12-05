@@ -12,7 +12,7 @@ import unicodedata
 
 import requests
 
-from ..errors import UserError
+from ..errors import UserError, run_cancellable
 from . import ollama
 
 LANG_NAMES = {
@@ -184,14 +184,17 @@ def _translate_batches(lines: list[str], *, json_fn, label: str, batch: int, src
     return out
 
 
-def claude_lines(lines: list[str], *, api_key: str, model: str, src_lang: str, title: str, log, on_progress=None) -> list[str]:
-    fn = lambda system, user, schema: _claude_json(api_key, model, system, user, schema, effort="medium")  # noqa: E731
+def claude_lines(lines: list[str], *, api_key: str, model: str, src_lang: str, title: str, log, on_progress=None,
+                 cancel=None) -> list[str]:
+    fn = lambda system, user, schema: run_cancellable(  # noqa: E731
+        lambda: _claude_json(api_key, model, system, user, schema, effort="medium"), cancel)
     return _translate_batches(lines, json_fn=fn, label="Claude", batch=60, src_lang=src_lang, title=title, log=log,
                               on_progress=on_progress)
 
 
-def ollama_lines(lines: list[str], *, url: str, model: str, src_lang: str, title: str, log, on_progress=None) -> list[str]:
-    fn = lambda system, user, schema: ollama.chat_json(url, model, system, user, schema)  # noqa: E731
+def ollama_lines(lines: list[str], *, url: str, model: str, src_lang: str, title: str, log, on_progress=None,
+                 cancel=None) -> list[str]:
+    fn = lambda system, user, schema: ollama.chat_json(url, model, system, user, schema, cancel=cancel)  # noqa: E731
     return _translate_batches(lines, json_fn=fn, label=f"AI miễn phí ({model})", batch=20, src_lang=src_lang,
                               title=title, log=log, on_progress=on_progress)
 
@@ -247,20 +250,26 @@ def _clean_tags(tags) -> list[str]:
     return res[:8]
 
 
-def make_meta(*, provider: str, s: dict, source_title: str, lines: list[str], log) -> dict:
-    tags_default = _clean_tags((s.get("default_hashtags") or "").split())
+def make_meta(*, provider: str, s: dict, source_title: str, lines: list[str], log, cancel=None,
+              channel: dict | None = None) -> dict:
+    from .. import settings as settings_mod
+
+    tags_default = _clean_tags(((channel or {}).get("hashtags") or s.get("default_hashtags") or "").split())
     if provider in ("claude", "ollama"):
         transcript = "\n".join(t for t in lines if t)[:6000] or "(no speech)"
         user = f"Original title: {source_title or '(none)'}\n\nWhat the video says (Vietnamese):\n{transcript}"
+        brief = settings_mod.channel_brief(channel)
+        if brief:  # viết đúng chủ đề, giọng văn của kênh
+            user = f"The post is for this channel - match its topic and tone:\n{brief}\n\n" + user
         name = "Claude" if provider == "claude" else "AI miễn phí"
         try:
             log(f"{name} đang viết tiêu đề, mô tả, hashtag…")
             if provider == "claude":
-                d = _claude_json(s.get("anthropic_api_key", ""), s["claude_model"], META_SYSTEM, user, _META_SCHEMA,
-                                 effort="low")
+                d = run_cancellable(lambda: _claude_json(s.get("anthropic_api_key", ""), s["claude_model"], META_SYSTEM,
+                                                         user, _META_SCHEMA, effort="low"), cancel)
             else:
                 d = ollama.chat_json(s.get("ollama_url") or ollama.DEFAULT_URL, s.get("ollama_model") or "qwen3:8b",
-                                     META_SYSTEM, user, _META_SCHEMA)
+                                     META_SYSTEM, user, _META_SCHEMA, cancel=cancel)
             if _CJK.search(d.get("title", "") + d.get("caption", "")):
                 raise UserError("kết quả còn chữ nước ngoài")
             tags = [t for t in _clean_tags(d.get("hashtags")) if not _CJK.search(t)]

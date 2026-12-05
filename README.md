@@ -37,13 +37,13 @@ Google Cloud Translation là tùy chọn trả phí, không bắt buộc.
 | **Tiêu đề hook** | AI viết một câu hook ngắn, hiện chữ lớn vài giây đầu video hoặc cố định ở vùng trống phía trên. |
 | **Xem trước bố cục** | Ảnh xem trước dựng đúng như video xuất ra; **kéo thả trực tiếp** phụ đề, vùng làm mờ, tiêu đề, logo trên hình. |
 | **Cắt & chia video dài** | Chọn đoạn bằng tay, **AI chọn các đoạn hay**, hoặc chia đều; mỗi đoạn thành một video ngắn riêng, dùng lại phụ đề đã dịch, tự ghi "Phần k" và "Xem tiếp Phần k+1". |
-| **Làm mờ chữ gốc** | **Tự tìm vị trí phụ đề in sẵn trên hình** bằng nhận dạng chữ (OCR, chạy trên máy), làm mờ đúng vùng chữ rồi đặt phụ đề Việt đè lên đúng chỗ đó. Phân biệt được phụ đề (chữ đổi theo lời nói) với tiêu đề/logo/đồng hồ (chữ đứng yên hoặc nằm ở góc). Có chế độ chỉnh tay bằng thanh trượt. |
+| **Che chữ gốc** | **Tự tìm vị trí phụ đề in sẵn trên hình** bằng nhận dạng chữ (OCR, chạy trên máy), **xóa hẳn** vùng chữ (tô lại bằng màu nội suy từ nền ngay trên/dưới, không lộ bóng chữ; hoặc thêm dải tối, hoặc làm mờ kiểu cũ) rồi đặt phụ đề Việt đè lên đúng chỗ đó. Phân biệt được phụ đề (chữ đổi theo lời nói) với tiêu đề/logo/đồng hồ (chữ đứng yên hoặc nằm ở góc). Có chế độ chỉnh tay bằng thanh trượt. |
 | **Khung hình** | 9:16 nền mờ (khuyên dùng cho video ngang), 9:16 cắt giữa, hoặc giữ nguyên. |
 | **Thương hiệu** | Chèn logo (vị trí, kích thước, độ trong) và nhạc nền lặp lại; có thể tắt hẳn âm thanh gốc để thay bằng nhạc của mình. |
 | **Video không lời** | Tự viết lời bình ở tab **Phụ đề**: tool lồng giọng AI, chạy phụ đề theo từng từ, nhạc gốc giữ làm nhạc nền. |
 | **Âm thanh** | Chuẩn hóa âm lượng −14 LUFS (mức khuyến nghị cho mạng xã hội). |
 | **Nội dung đăng** | AI viết tiêu đề, mô tả, hashtag (hashtag không dấu) + dòng ghi nguồn video gốc. Sao chép 1 chạm. |
-| **Duyệt & sửa** | Tùy chọn dừng lại cho bạn sửa phụ đề trước khi xuất; sửa xong xuất lại chỉ mất vài giây. Video đã làm có thể **xuất lại với tùy chọn mới** (kiểu phụ đề, làm mờ, giọng, khung hình, logo…) mà không phải dịch lại. |
+| **Duyệt & sửa** | Mặc định dừng lại trước khi lồng tiếng & xuất để bạn chỉnh phụ đề, hook, bố cục trên khung xem trước (đã có phụ đề thật và vùng chữ gốc), rồi mới bấm Xuất video; sửa xong xuất lại chỉ mất vài giây. Video đã làm có thể **xuất lại với tùy chọn mới** (kiểu phụ đề, làm mờ, giọng, khung hình, logo…) mà không phải dịch lại. |
 | **Hàng đợi** | Xử lý lần lượt nhiều video, có tiến độ %, hủy, thử lại, nhật ký chi tiết. Tắt tool mở lại vẫn chạy tiếp. Cảnh báo link đã từng làm. |
 
 **Đầu ra** (thư mục `output\<ngày>\`): video MP4 1080×1920, H.264 + AAC 192 kbps, ảnh bìa `.jpg`,

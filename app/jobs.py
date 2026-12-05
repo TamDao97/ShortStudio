@@ -172,7 +172,7 @@ class JobManager:
         wd = pipeline.work_dir(jid)
         for name in ("transcript.json", "segments.json", "voice.wav", "subs.ass", "render.mp4", "textband.json"):
             (wd / name).unlink(missing_ok=True)
-        return self._requeue(jid, meta=None, approved=False)
+        return self._requeue(jid, meta=None, approved=False, ideas=None)
 
     # Tùy chọn chỉ ảnh hưởng tới bước nhận dạng/dịch — không đổi khi xuất lại (phụ đề đã dịch được giữ nguyên)
     _FIXED_ON_RERENDER = ("source_lang", "translate", "auto_meta")
@@ -199,6 +199,9 @@ class JobManager:
             ev = self.cancels.get(jid)
             if ev:
                 ev.set()
+                if j["status"] == "running":
+                    j["stage_label"] = "Đang dừng…"
+                    self._dirty = True
         return True
 
     def delete(self, jid, remove_outputs=False):
@@ -224,6 +227,16 @@ class JobManager:
             except OSError:
                 pass
         return True
+
+    def update_options(self, jid, options: dict) -> bool:
+        """Đổi vài tùy chọn của video đang chờ (vd. áp dụng ý tưởng AI: nhạc, tắt tiếng gốc…)."""
+        with self.lock:
+            j = self.jobs.get(jid)
+            if not j or j["status"] in ("queued", "running"):
+                return False
+            j["options"] = {**(j.get("options") or {}), **options}
+            self._dirty = True
+            return True
 
     def update_meta(self, jid, meta: dict):
         with self.lock:
@@ -254,7 +267,7 @@ class JobManager:
             try:
                 result = pipeline.run(snapshot, ctx)
                 if result == "review":
-                    self._set(jid, status="review", stage_label="Chờ bạn duyệt phụ đề", progress=55)
+                    self._set(jid, status="review", stage_label="Chờ bạn chỉnh sửa rồi bấm Xuất video", progress=55)
                 elif result == "clips":
                     self._set(jid, status="review", stage_label="Chờ bạn chọn đoạn cắt", progress=55,
                               await_clips=True)

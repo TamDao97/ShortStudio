@@ -16,13 +16,27 @@ from .jobs import JobManager
 from .errors import UserError
 from .paths import ASSETS, DATA, MODELS, UPLOADS, WEB
 from .steps import clips as clips_mod
-from .steps import download, ollama, translate, tts
+from .steps import download, ideas, ollama, translate, tts
 
 manager = JobManager()
 
 
+def _clean_uploads(max_age_h: float = 24):
+    """Xóa file đã kéo thả nhưng không bao giờ bấm xử lý (quá 1 ngày, không thuộc công việc nào)."""
+    import time
+
+    used = {(j.get("source") or {}).get("path") for j in manager.list()}
+    for p in UPLOADS.glob("*"):
+        try:
+            if p.is_file() and str(p) not in used and time.time() - p.stat().st_mtime > max_age_h * 3600:
+                p.unlink()
+        except OSError:
+            pass
+
+
 @asynccontextmanager
 async def lifespan(_app):
+    _clean_uploads()
     manager.start()
     yield
 
@@ -85,6 +99,23 @@ def post_settings(body: dict = Body(...)):
 def upload(file: UploadFile = File(...)):
     p = _save_upload(file, UPLOADS)
     return {"path": str(p), "name": file.filename}
+
+
+def _upload_path(path: str | None) -> Path | None:
+    """Chỉ chấp nhận file nằm trong thư mục uploads (file người dùng vừa kéo thả)."""
+    if not path:
+        return None
+    p = Path(path).resolve()
+    return p if p.parent == UPLOADS.resolve() and p.is_file() else None
+
+
+@app.delete("/api/upload")
+def delete_upload(path: str):
+    """Bỏ file đã kéo thả nhưng chưa bấm xử lý."""
+    p = _upload_path(path)
+    if p and not any((j.get("source") or {}).get("path") == str(p) for j in manager.list()):
+        p.unlink(missing_ok=True)
+    return {"ok": True}
 
 
 @app.post("/api/assets/{kind}")
@@ -320,7 +351,8 @@ def make_preview(body: dict = Body(...)):
     job = manager.get(jid) if jid else None
     t = body.get("t")
     try:
-        return preview.make(job, body.get("options") or {}, float(t) if t is not None else None)
+        return preview.make(job, body.get("options") or {}, float(t) if t is not None else None,
+                            upload=_upload_path(body.get("upload_path")))
     except UserError as e:
         raise HTTPException(400, str(e))
     except RuntimeError as e:
@@ -388,4 +420,145 @@ def create_clips(jid: str, body: dict = Body(...)):
     return {"created": created}
 
 
-app.mount("/", StaticFiles(directory=str(WEB), html=True), name="web")
+
+# ---------------- Ý tưởng AI cho video (lời bình, hook, caption, nhạc theo kênh) ----------------
+@app.post("/api/jobs/{jid}/ideas")
+def job_ideas(jid: str, body: dict | None = Body(None)):
+    """AI xem video và gợi ý 3 phương án (chạy ngay, có thể mất vài phút với AI miễn phí trên máy)."""
+    j = _job_or_404(jid)
+    if j["status"] in ("queued", "running"):
+        raise HTTPException(409, "Video đang xử lý, hãy đợi tới bước chỉnh sửa rồi bấm gợi ý")
+    src = download.find_source(pipeline.work_dir(jid))
+    if not src:
+        raise HTTPException(400, "Video gốc chưa tải xong")
+    s = settings_mod.load()
+    o = {**settings_mod.DEFAULT_OPTIONS, **(j.get("options") or {}), **((body or {}).get("options") or {})}
+    try:
+        res = ideas.generate(src=src, media=preview._probe(src), o=o, s=s, segs=pipeline.load_segments(jid),
+                             title=(j.get("source_info") or {}).get("title") or j.get("title") or "",
+                             log=lambda m: manager._log(jid, m))
+    except UserError as e:
+        raise HTTPException(400, str(e))
+    manager._set(jid, ideas=res)
+    return res
+
+
+@app.post("/api/jobs/{jid}/apply-idea")
+def job_apply_idea(jid: str, body: dict = Body(...)):
+    """Áp dụng một phương án: lời bình → lồng tiếng + phụ đề; hook / tiêu đề / caption / hashtag; nhạc nền."""
+    j = _job_or_404(jid)
+    if j["status"] in ("queued", "running"):
+        raise HTTPException(409, "Video đang xử lý, hãy đợi xong rồi áp dụng")
+    notes = []
+    script = str(body.get("script") or "").strip()[:5000]
+    segs = pipeline.load_segments(jid)
+    opts = {}
+    if script:
+        if segs and not pipeline.is_narration(segs):
+            notes.append("Video có lời thoại gốc nên giữ phụ đề gốc, không thay bằng lời bình")
+        else:
+            rate = int((j.get("options") or {}).get("voice_rate", 10))
+            pipeline.save_segments(jid, pipeline.script_segments(script, rate))
+            tr = pipeline.work_dir(jid) / "transcript.json"
+            if not tr.exists():
+                tr.write_text('{"language": "vi", "segments": []}', "utf-8")
+            manager._set(jid, script=script)
+            opts.update(dub=True, subtitles=True)
+    tags = body.get("hashtags") or []
+    if isinstance(tags, str):
+        tags = tags.split()
+    meta = {**(j.get("meta") or {}),
+            "title": str(body.get("title") or (j.get("meta") or {}).get("title") or "").strip(),
+            "caption": str(body.get("caption") or "").strip(),
+            "hashtags": [t if t.startswith("#") else "#" + t for t in map(str, tags) if t.strip()],
+            "hook": str(body.get("hook") or "").strip()}
+    manager.update_meta(jid, meta)
+    if "music" in body:
+        music = str(body.get("music") or "")
+        if music and not Path(music).exists():
+            raise HTTPException(400, "Không tìm thấy file nhạc đã chọn")
+        opts["music"] = music
+    if "mute_orig" in body:
+        opts["mute_orig"] = bool(body.get("mute_orig"))
+    if opts and not manager.update_options(jid, opts):
+        raise HTTPException(409, "Không đổi được tùy chọn lúc này")
+    return {"ok": True, "notes": notes, "options": opts}
+
+
+# ---------------- Thư viện nhạc (nhạc bạn có quyền dùng, gắn nhãn cảm xúc để AI chọn) ----------------
+MUSIC_DIR = ASSETS / "music"
+
+
+@app.get("/api/music")
+def music_list():
+    s = settings_mod.load()
+    tracks = [t for t in s.get("music_library") or [] if Path(t.get("path", "")).exists()]
+    return {"moods": settings_mod.MUSIC_MOODS, "tracks": tracks}
+
+
+@app.post("/api/music")
+def music_add(file: UploadFile = File(...), mood: str = "thu_gian"):
+    MUSIC_DIR.mkdir(parents=True, exist_ok=True)
+    p = _save_upload(file, MUSIC_DIR)
+    s = settings_mod.load()
+    lib = list(s.get("music_library") or [])
+    item = {"id": uuid.uuid4().hex[:10], "path": str(p), "name": Path(file.filename or p.name).stem,
+            "mood": mood if mood in settings_mod.MUSIC_MOODS else "thu_gian"}
+    lib.append(item)
+    settings_mod.save({"music_library": lib})
+    return item
+
+
+@app.post("/api/music/{mid}")
+def music_update(mid: str, body: dict = Body(...)):
+    s = settings_mod.load()
+    lib = list(s.get("music_library") or [])
+    for t in lib:
+        if t.get("id") == mid:
+            if body.get("mood") in settings_mod.MUSIC_MOODS:
+                t["mood"] = body["mood"]
+            if str(body.get("name") or "").strip():
+                t["name"] = str(body["name"]).strip()[:120]
+    settings_mod.save({"music_library": lib})
+    return {"ok": True}
+
+
+@app.delete("/api/music/{mid}")
+def music_delete(mid: str):
+    s = settings_mod.load()
+    lib = list(s.get("music_library") or [])
+    keep = [t for t in lib if t.get("id") != mid]
+    for t in lib:
+        if t.get("id") == mid:
+            p = Path(t.get("path", ""))
+            if p.parent.resolve() == MUSIC_DIR.resolve():
+                p.unlink(missing_ok=True)
+    settings_mod.save({"music_library": keep})
+    return {"ok": True}
+
+
+@app.get("/api/music/{mid}/file")
+def music_file(mid: str):
+    t = next((t for t in settings_mod.load().get("music_library") or [] if t.get("id") == mid), None)
+    if not t or not Path(t["path"]).exists():
+        raise HTTPException(404)
+    return FileResponse(t["path"])
+
+
+@app.get("/api/music-pick")
+def music_pick(mood: str, avoid: str = ""):
+    """Chọn một bài trong thư viện theo nhãn cảm xúc."""
+    t = ideas.pick_music(settings_mod.load(), mood, avoid)
+    return t or {}
+
+
+class _NoCacheStatic(StaticFiles):
+    """Giao diện luôn được tải bản mới nhất (tránh trình duyệt dùng file JS/CSS cũ sau khi cập nhật tool)."""
+
+    async def get_response(self, path, scope):
+        resp = await super().get_response(path, scope)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+
+app.mount("/", _NoCacheStatic(directory=str(WEB), html=True), name="web")

@@ -24,6 +24,14 @@
   <section class="panel create">
     <h2>Tạo video mới</h2>
 
+    <div class="channel-row">
+      <label class="field"><span>Kênh</span>
+        <select data-opt="channel" id="chSelect"><option value="">— Không chọn kênh —</option></select>
+      </label>
+      <button class="btn ghost small" id="btnChannels" type="button">📺 Quản lý kênh</button>
+    </div>
+    <p class="hint" id="chHint">Tạo hồ sơ kênh (chủ đề, giọng văn, hashtag…) để AI viết tiêu đề, hook, lời bình đúng chất kênh của bạn.</p>
+
     <label class="label" for="links">Dán link video (nhiều link cùng lúc được). Video Douyin: lưu về máy rồi kéo thả file bên dưới.</label>
     <textarea id="links" rows="4" placeholder="https://www.bilibili.com/video/BV...&#10;https://www.tiktok.com/@.../video/...&#10;https://www.youtube.com/shorts/..."></textarea>
 
@@ -93,8 +101,15 @@
         <label class="field range"><span>Cỡ chữ <output data-for="sub_size"></output></span><input type="range" min="36" max="110" data-opt="sub_size"></label>
         <label class="field range"><span>Khoảng cách tới đáy <output data-for="sub_margin" data-unit="%"></output></span><input type="range" min="4" max="70" data-opt="sub_margin"></label>
       </div>
-      <label class="check"><input type="checkbox" data-opt="cover_orig_subs"> Làm mờ phụ đề gốc có sẵn trong video (chữ Trung…)</label>
+      <label class="check"><input type="checkbox" data-opt="cover_orig_subs"> Che phụ đề gốc có sẵn trong video (chữ Trung…)</label>
       <div data-show-if="cover_orig_subs" class="sub-block">
+        <label class="field"><span>Cách che</span>
+          <select data-opt="cover_style">
+            <option value="erase">Xóa hẳn chữ gốc, tô lại theo nền (khuyên dùng)</option>
+            <option value="box">Xóa hẳn + dải tối mờ (kiểu phụ đề nền đen)</option>
+            <option value="blur">Làm mờ (có thể còn thấy bóng chữ)</option>
+          </select>
+        </label>
         <label class="field"><span>Vị trí phụ đề gốc</span>
           <select data-opt="cover_mode">
             <option value="auto">Tự tìm bằng nhận dạng chữ (khuyên dùng)</option>
@@ -102,13 +117,13 @@
           </select>
         </label>
         <div data-show-if="cover_mode=manual">
-          <label class="field range"><span>Vị trí vùng làm mờ (từ trên xuống) <output data-for="cover_y" data-unit="%"></output></span><input type="range" min="0" max="95" data-opt="cover_y"></label>
-          <label class="field range"><span>Chiều cao vùng làm mờ <output data-for="cover_h" data-unit="%"></output></span><input type="range" min="2" max="40" data-opt="cover_h"></label>
-          <div class="cover-preview" id="coverPreview"><div class="cover-band"></div><div class="cover-text">vùng làm mờ</div></div>
+          <label class="field range"><span>Vị trí vùng che (từ trên xuống) <output data-for="cover_y" data-unit="%"></output></span><input type="range" min="0" max="95" data-opt="cover_y"></label>
+          <label class="field range"><span>Chiều cao vùng che <output data-for="cover_h" data-unit="%"></output></span><input type="range" min="2" max="40" data-opt="cover_h"></label>
+          <div class="cover-preview" id="coverPreview"><div class="cover-band"></div><div class="cover-text">vùng che</div></div>
         </div>
         <label class="check"><input type="checkbox" data-opt="sub_on_cover"> Đặt phụ đề Việt vào đúng chỗ phụ đề gốc</label>
       </div>
-      <label class="check"><input type="checkbox" data-opt="review"> Dừng lại cho tôi duyệt / sửa phụ đề trước khi xuất</label>
+      <label class="check"><input type="checkbox" data-opt="review"> Dừng lại cho tôi chỉnh sửa (phụ đề, hook, bố cục) rồi mới xuất video</label>
     </details>
 
     <details class="group">
@@ -211,6 +226,7 @@
       </div>
       <div class="asset-row">
         <div class="asset-name" id="musicName">Chưa có nhạc nền</div>
+        <button class="btn ghost small" id="btnMusicLib" type="button">🎵 Thư viện</button>
         <label class="btn ghost small">Chọn nhạc (MP3)<input type="file" accept="audio/*" hidden data-asset="music"></label>
         <button class="btn ghost small" type="button" data-clear="music">Bỏ</button>
         <input type="hidden" data-opt="music">
@@ -257,16 +273,27 @@
       </div>
       <div class="pv-side">
         <div class="pv-editing" id="pvEditing" hidden>
-          <div>Đang chỉnh bố cục cho video: <b id="pvEditingTitle"></b></div>
+          <div id="pvEditingHead">Đang chỉnh video: <b id="pvEditingTitle"></b></div>
+          <ol class="pv-steps" id="pvSteps">
+            <li>Kéo thả phụ đề, tiêu đề, vùng che chữ gốc trên hình; đổi kiểu chữ, giọng đọc… ở cột trái.</li>
+            <li>Sửa chữ hook bên dưới, và sửa câu dịch ở <b>✍ Sửa phụ đề</b>.</li>
+            <li>Kéo thanh <b>Thời điểm</b> để xem các câu khác. Ưng rồi bấm <b>✅ Xuất video</b>.</li>
+          </ol>
+          <label class="field"><span>Chữ hook trên video</span>
+            <div class="pv-hook-row"><input type="text" id="pvHook" maxlength="80" placeholder="Để trống = dùng tiêu đề">
+            <button class="btn ghost small" id="pvHookSave" type="button">Lưu</button></div>
+          </label>
           <div class="row-btns">
-            <button class="btn primary small" id="pvRerender" type="button">↻ Xuất lại video này với bố cục mới</button>
-            <button class="btn ghost small" id="pvStopEdit" type="button">Thôi</button>
+            <button class="btn primary small" id="pvRerender" type="button">✅ Xuất video</button>
+            <button class="btn ghost small" id="pvEditSubs" type="button">✍ Sửa phụ đề</button>
+            <button class="btn ghost small" id="pvIdeas" type="button">💡 Ý tưởng AI</button>
+            <button class="btn ghost small" id="pvStopEdit" type="button">Để sau</button>
           </div>
         </div>
         <p class="hint">Hình này dựng đúng như video sẽ xuất ra. <b>Kéo thả trực tiếp</b> các khung trên hình để đổi vị trí; đổi tùy chọn bên trái là hình cập nhật ngay.</p>
         <div class="pv-legend">
           <span><i class="lg-sub"></i>Phụ đề — kéo lên/xuống</span>
-          <span><i class="lg-cover"></i>Vùng làm mờ chữ gốc — kéo để dời, kéo mép dưới để đổi độ cao</span>
+          <span><i class="lg-cover"></i>Vùng che chữ gốc — kéo để dời, kéo mép dưới để đổi độ cao</span>
           <span><i class="lg-title"></i>Tiêu đề hook — kéo lên/xuống</span>
           <span><i class="lg-logo"></i>Logo — kéo sang góc khác</span>
         </div>
@@ -305,6 +332,7 @@
     <div class="tabs">
       <button class="tab active" data-tab="result">Kết quả</button>
       <button class="tab" data-tab="subs">Phụ đề</button>
+      <button class="tab" data-tab="ideas">💡 Ý tưởng AI</button>
       <button class="tab" data-tab="clips">✂ Cắt đoạn</button>
       <button class="tab" data-tab="logs">Nhật ký</button>
     </div>
@@ -338,6 +366,7 @@
     <div class="tab-body" data-pane="subs" hidden>
       <div class="subs-head">
         <p class="hint" id="jmSubsHint">Sửa câu tiếng Việt bên phải. Xóa trắng một câu để bỏ câu đó. Sau đó bấm <b>Lưu &amp; xuất lại</b>.</p>
+        <button class="btn ghost small" id="jmSaveSegs" hidden>💾 Lưu, xem trên khung xem trước</button>
         <button class="btn primary small" id="jmRerender">✅ Lưu &amp; xuất lại video</button>
       </div>
       <div class="script-box" id="jmScriptBox" hidden>
@@ -346,6 +375,14 @@
         <div class="script-est" id="jmScriptEst"></div>
       </div>
       <div class="seg-list" id="jmSegs"></div>
+    </div>
+    <div class="tab-body" data-pane="ideas" hidden>
+      <div class="ideas-head">
+        <p class="hint" id="ideaInfo"></p>
+        <button class="btn primary small" id="ideaGen" type="button">💡 Gợi ý ý tưởng</button>
+      </div>
+      <div class="idea-seen" id="ideaSeen" hidden></div>
+      <div class="idea-list" id="ideaList"></div>
     </div>
     <div class="tab-body" data-pane="clips" hidden>
       <div class="clip-grid">
@@ -389,6 +426,68 @@
     </div>
     <div class="tab-body" data-pane="logs" hidden>
       <pre class="logs" id="jmLogs"></pre>
+    </div>
+  </div>
+</div>
+
+<!-- ============ HỒ SƠ KÊNH ============ -->
+<div class="modal" id="channelModal" hidden>
+  <div class="modal-card wide">
+    <div class="modal-head">
+      <h3>📺 Hồ sơ kênh</h3>
+      <button class="icon-btn" data-close>✕</button>
+    </div>
+    <div class="ch-body">
+      <div class="ch-list">
+        <div id="chList"></div>
+        <button class="btn ghost small" id="chNew" type="button">+ Thêm kênh</button>
+      </div>
+      <div class="ch-form" id="chForm">
+        <p class="hint">AI dùng hồ sơ này khi viết tiêu đề, hook, caption, hashtag và lời bình cho video của kênh.</p>
+        <label class="field"><span>Tên kênh</span><input type="text" id="chName" placeholder="VD: Tuổi Thơ Dữ Dội"></label>
+        <label class="field"><span>Chủ đề kênh</span><textarea id="chTopic" rows="2" placeholder="VD: đồ chơi, món ăn, trò chơi tuổi thơ thế hệ 8x 9x"></textarea></label>
+        <div class="grid2">
+          <label class="field"><span>Khán giả</span><input type="text" id="chAudience" placeholder="VD: người 25–40 tuổi, thích hoài niệm"></label>
+          <label class="field"><span>Giọng văn</span><input type="text" id="chTone" list="chToneList" placeholder="VD: hài hước, gần gũi">
+            <datalist id="chToneList"><option value="Hài hước, gần gũi"><option value="Kể chuyện, lôi cuốn"><option value="Cảm động, sâu lắng"><option value="Bí ẩn, hồi hộp"><option value="Nhanh, sôi động, bắt trend"><option value="Chuyên gia, rõ ràng, đáng tin"></datalist>
+          </label>
+        </div>
+        <div class="grid2">
+          <label class="field"><span>Cách xưng hô</span><input type="text" id="chPersona" placeholder="VD: xưng mình, gọi các bạn"></label>
+          <label class="field"><span>Hashtag riêng của kênh</span><input type="text" id="chTags" placeholder="#tuoitho #8x9x"></label>
+        </div>
+        <label class="field"><span>Câu kêu gọi cuối video</span><input type="text" id="chCta" placeholder="VD: Bạn từng chơi món này chưa? Bình luận cho mình biết nhé!"></label>
+        <div class="ch-preset">
+          <div><b>Tùy chọn riêng của kênh</b> <span id="chPresetInfo" class="hint"></span></div>
+          <p class="hint">Logo, giọng đọc, kiểu phụ đề, hook, nhạc… Chọn kênh ở cột trái là các tùy chọn này được nạp lại.</p>
+          <button class="btn ghost small" id="chSavePreset" type="button">⤵ Lấy các tùy chọn đang chọn ở cột trái</button>
+        </div>
+        <div class="row-btns">
+          <button class="btn ghost small danger" id="chDelete" type="button">🗑 Xóa kênh này</button>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" data-close>Đóng</button>
+      <button class="btn primary" id="chSave" type="button">💾 Lưu kênh</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ THƯ VIỆN NHẠC ============ -->
+<div class="modal" id="musicModal" hidden>
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3>🎵 Thư viện nhạc</h3>
+      <button class="icon-btn" data-close>✕</button>
+    </div>
+    <div class="settings-body">
+      <p class="hint">Tải lên nhạc <b>bạn có quyền dùng</b> (VD: YouTube Audio Library, Pixabay Music, nhạc đã mua bản quyền) và gắn nhãn cảm xúc. AI sẽ chọn bài hợp với từng video.</p>
+      <div class="row-btns center">
+        <label class="inline-field">Nhãn cho bài tải lên <select id="musicMood"></select></label>
+        <label class="btn primary small">+ Tải nhạc lên<input type="file" id="musicInput" accept="audio/*" multiple hidden></label>
+      </div>
+      <div class="music-list" id="musicList"></div>
     </div>
   </div>
 </div>
@@ -470,5 +569,6 @@
 <div class="toast" id="toast"></div>
 <script src="/app.js"></script>
 <script src="/editor.js"></script>
+<script src="/ideas.js"></script>
 </body>
 </html>

@@ -128,7 +128,10 @@ function jobActions(j) {
     b.push(`<button class="btn ghost small" data-act="reveal">📂 Thư mục</button>`);
   }
   if (j.status === "review" && j.await_clips) b.push(`<button class="btn primary small" data-act="clips">✂ Chọn đoạn cắt</button>`);
-  else if (j.status === "review") b.push(`<button class="btn primary small" data-act="subs">✍ Duyệt phụ đề</button>`);
+  else if (j.status === "review") {
+    b.push(`<button class="btn primary small" data-act="edit">🎨 Chỉnh sửa &amp; xuất</button>`);
+    b.push(`<button class="btn ghost small" data-act="subs">✍ Sửa phụ đề</button>`);
+  }
   if (j.status === "running" || j.status === "queued") b.push(`<button class="btn ghost small danger" data-act="cancel">■ Hủy</button>`);
   if (j.status === "error" || j.status === "canceled") b.push(`<button class="btn ghost small" data-act="retry">↻ Thử lại</button>`);
   if (!["running", "queued"].includes(j.status)) {
@@ -218,9 +221,10 @@ $("#jobs").addEventListener("click", async (e) => {
   try {
     if (act === "open") openJob(id, "result");
     else if (act === "subs") openJob(id, "subs");
+    else if (act === "edit") openLayoutEdit(id);
     else if (act === "clips") openJob(id, "clips");
     else if (act === "reveal") await api(`/api/jobs/${id}/reveal`, { method: "POST" });
-    else if (act === "cancel") { await api(`/api/jobs/${id}/cancel`, { method: "POST" }); toast("Đã gửi lệnh hủy"); }
+    else if (act === "cancel") { await api(`/api/jobs/${id}/cancel`, { method: "POST" }); toast("Đang dừng video này…"); }
     else if (act === "retry") { await api(`/api/jobs/${id}/retry`, { method: "POST" }); toast("Đã đưa lại vào hàng đợi"); }
     else if (act === "delete") {
       const delFiles = confirm("Xóa công việc này khỏi danh sách?\n\nBấm OK = xóa cả file video đã xuất.\nBấm Cancel = chỉ xóa khỏi danh sách (giữ file video).");
@@ -231,23 +235,47 @@ $("#jobs").addEventListener("click", async (e) => {
 });
 
 // ---------------- Tạo công việc ----------------
+// File kéo thả được tải lên máy chủ ngay (chạy nền) để xem trước được liền và bấm Bắt đầu nhanh hơn.
+function addFiles(files) {
+  for (const file of files) {
+    const item = { file, name: file.name, size: file.size, path: null, error: null };
+    const fd = new FormData();
+    fd.append("file", file);
+    item.promise = api("/api/upload", { method: "POST", body: fd })
+      .then((r) => {
+        item.path = r.path;
+        if (!pendingFiles.includes(item)) { api(`/api/upload?path=${encodeURIComponent(r.path)}`, { method: "DELETE" }); return; }
+        renderFiles();
+        fillPreviewJobs(lastJobs);
+      })
+      .catch((err) => { item.error = err.message; renderFiles(); });
+    pendingFiles.push(item);
+  }
+  renderFiles();
+}
+
 function renderFiles() {
-  $("#fileList").innerHTML = pendingFiles.map((f, i) =>
-    `<div class="file-chip"><span>🎞 ${esc(f.name)} <small>(${(f.size / 1048576).toFixed(1)} MB)</small></span><button data-rm="${i}" title="Bỏ">✕</button></div>`).join("");
+  $("#fileList").innerHTML = pendingFiles.map((f, i) => {
+    const st = f.error ? `<small class="err">lỗi tải lên</small>` : f.path ? `<small class="ok">✓ sẵn sàng</small>` : `<small>đang tải lên…</small>`;
+    return `<div class="file-chip"><span>🎞 ${esc(f.name)} <small>(${(f.size / 1048576).toFixed(1)} MB)</small> ${st}</span><button data-rm="${i}" title="Bỏ">✕</button></div>`;
+  }).join("");
 }
 $("#fileList").addEventListener("click", (e) => {
   const i = e.target.dataset.rm;
-  if (i !== undefined) { pendingFiles.splice(Number(i), 1); renderFiles(); }
+  if (i === undefined) return;
+  const [item] = pendingFiles.splice(Number(i), 1);
+  if (item?.path) api(`/api/upload?path=${encodeURIComponent(item.path)}`, { method: "DELETE" }).catch(() => {});
+  renderFiles();
+  fillPreviewJobs(lastJobs);
 });
-$("#fileInput").addEventListener("change", (e) => { pendingFiles.push(...e.target.files); e.target.value = ""; renderFiles(); });
+$("#fileInput").addEventListener("change", (e) => { addFiles([...e.target.files]); e.target.value = ""; });
 const dz = $("#dropzone");
 ["dragenter", "dragover"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add("drag"); }));
 ["dragleave", "drop"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove("drag"); }));
 dz.addEventListener("drop", (e) => {
   const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith("video/") || /\.(mp4|mov|mkv|webm|flv|avi|m4v)$/i.test(f.name));
   if (!files.length) return toast("Chỉ nhận file video", "error");
-  pendingFiles.push(...files);
-  renderFiles();
+  addFiles(files);
 });
 
 $("#btnStart").addEventListener("click", async () => {
@@ -258,13 +286,12 @@ $("#btnStart").addEventListener("click", async () => {
   btn.disabled = true;
   try {
     const sources = hasLink ? [{ type: "url", url: text }] : [];
-    for (let i = 0; i < pendingFiles.length; i++) {
-      btn.textContent = `Đang tải file lên ${i + 1}/${pendingFiles.length}…`;
-      const fd = new FormData();
-      fd.append("file", pendingFiles[i]);
-      const r = await api("/api/upload", { method: "POST", body: fd });
-      sources.push({ type: "file", path: r.path, name: r.name });
-    }
+    const items = [...pendingFiles];
+    if (items.some((f) => !f.path && !f.error)) btn.textContent = "Đang tải file lên…";
+    await Promise.all(items.map((f) => f.promise));
+    const bad = items.filter((f) => !f.path);
+    if (bad.length) throw new Error(`Không tải lên được: ${bad.map((f) => f.name).join(", ")}. Bấm ✕ bỏ file đó rồi thử lại.`);
+    for (const f of items) sources.push({ type: "file", path: f.path, name: f.name });
     const r = await api("/api/jobs", { method: "POST", json: { sources, options: readOptions() } });
     $("#links").value = "";
     pendingFiles = [];
@@ -334,6 +361,7 @@ $("#btnOpenOutput").addEventListener("click", () => api("/api/open-output", { me
 function showTab(name) {
   for (const t of $$("#jobModal .tab")) t.classList.toggle("active", t.dataset.tab === name);
   for (const p of $$("#jobModal [data-pane]")) p.hidden = p.dataset.pane !== name;
+  if (name === "ideas") renderIdeas(openJobData);
   if (name === "clips") initClips();
   else $("#clipVideo").pause();
 }
@@ -425,8 +453,9 @@ async function openJob(id, tab = "result") {
     const info = j.source_info || {};
     const url = info.webpage_url || j.source?.url;
     $("#jmSource").innerHTML = url ? `Nguồn: <a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>` : "";
+    $("#jmSaveSegs").hidden = !(j.status === "review" && !scriptMode && j.segments?.length);
     $("#jmRerender").textContent = scriptMode ? "🎙 Lưu lời thoại & lồng tiếng"
-      : j.status === "review" ? "✅ Duyệt & xuất video" : "✅ Lưu & xuất lại video";
+      : j.status === "review" ? "✅ Lưu & xuất video" : "✅ Lưu & xuất lại video";
     showTab(tab);
     $("#jobModal").hidden = false;
   } catch (err) { toast(err.message, "error"); }
@@ -500,6 +529,7 @@ $("#jmRerender").addEventListener("click", async () => {
 // ---------------- Cài đặt ----------------
 async function loadSettings() {
   SETTINGS = await api("/api/settings");
+  if (typeof fillChannelSelect === "function") fillChannelSelect();
   writeOptions(SETTINGS.defaults || {});
 }
 
@@ -565,6 +595,7 @@ function closeModals() {
   for (const m of $$(".modal")) m.hidden = true;
   $("#jmVideo").pause();
   $("#clipVideo").pause();
+  if (typeof MUSIC !== "undefined" && MUSIC.audio) MUSIC.audio.pause();
   openJobId = null;
   openJobData = null;
 }
@@ -585,4 +616,18 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal
 // Đánh dấu câu đã chọn giọng riêng
 $("#jmSegs").addEventListener("change", (e) => {
   if (e.target.matches(".seg-voice")) e.target.classList.toggle("set", !!e.target.value);
+});
+
+// Đang ở bước chỉnh sửa: lưu phụ đề rồi quay lại khung xem trước, chưa xuất video
+$("#jmSaveSegs").addEventListener("click", async () => {
+  const segments = $$("#jmSegs .seg").map((el) => ({ id: Number(el.dataset.id), text: $("textarea", el).value,
+    voice: $(".seg-voice", el).value }));
+  try {
+    const id = openJobId;
+    await api(`/api/jobs/${id}/segments`, { method: "POST", json: { segments } });
+    toast("Đã lưu phụ đề — xem lại trên khung xem trước", "ok");
+    closeModals();
+    if (PV.editing !== id) openLayoutEdit(id, { quiet: true });
+    else schedulePreview(0);
+  } catch (err) { toast(err.message, "error"); }
 });

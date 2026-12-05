@@ -20,6 +20,13 @@ Giữ cửa sổ đen mở trong lúc dùng; đóng nó là tắt tool.
 3. Xong thì bấm **▶ Xem & đăng**: xem lại video, sửa tiêu đề/mô tả/hashtag, bấm **📋 Sao chép nội dung đăng**.
 4. Câu dịch chưa ưng? Tab **Phụ đề** → sửa → **Lưu & xuất lại video** (chỉ mất vài giây).
 
+## Chỉnh sửa trước khi xuất (bật sẵn)
+Kéo video vào là khung **🎨 Xem trước bố cục** hiện video đó ngay. Bấm **▶ Bắt đầu xử lý**: tool nhận dạng, dịch,
+viết hook, tìm chữ gốc rồi **dừng lại** — khung xem trước tự mở video đó với phụ đề thật. Sửa hook, sửa phụ đề
+(**✍ Sửa phụ đề** → **💾 Lưu, xem trên khung xem trước**), kéo thả bố cục, kéo thanh Thời điểm để xem các câu khác.
+Ưng rồi bấm **✅ Xuất video** — lúc này tool mới lồng tiếng và dựng video.
+Muốn chạy thẳng không dừng: bỏ chọn **Dừng lại cho tôi chỉnh sửa…** ở mục Dịch & phụ đề.
+
 ## Chỉnh bố cục bằng kéo thả
 Khung **🎨 Xem trước bố cục** (bên phải, phía trên hàng đợi) hiện đúng hình video sẽ xuất ra. Kéo các khung màu
 trên hình: **xanh** = phụ đề, **cam** = vùng làm mờ chữ gốc, **vàng** = tiêu đề hook, **xanh lá** = logo.

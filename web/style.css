@@ -256,3 +256,39 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .seg-edit { display: flex; flex-direction: column; gap: 5px; }
 .seg-voice { padding: 4px 8px; font-size: 12px; color: var(--muted); }
 .seg-voice.set { color: var(--accent-2); border-color: rgba(255,106,61,.5); }
+.file-chip small.ok { color: var(--ok); }
+.file-chip small.err { color: var(--err); }
+.pv-steps { margin: 8px 0 4px; padding-left: 20px; color: var(--muted); font-size: 12.5px; }
+.pv-steps li { margin: 2px 0; }
+.pv-hook-row { display: flex; gap: 6px; }
+.pv-hook-row input { flex: 1; }
+
+/* ---------- Kênh ---------- */
+.channel-row { display: flex; gap: 8px; align-items: flex-end; }
+.channel-row .field { flex: 1; margin-bottom: 0; }
+.channel-row .btn { margin-bottom: 8px; }
+.ch-body { display: grid; grid-template-columns: 200px 1fr; gap: 16px; padding: 14px 18px; overflow: auto; }
+@media (max-width: 760px) { .ch-body { grid-template-columns: 1fr; } }
+.ch-list { display: flex; flex-direction: column; gap: 6px; }
+.ch-item { text-align: left; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); cursor: pointer; }
+.ch-item.active { border-color: var(--accent); background: rgba(255,106,61,.1); }
+.ch-preset { padding: 10px 12px; border: 1px dashed var(--line); border-radius: 9px; margin: 8px 0; }
+
+/* ---------- Thư viện nhạc ---------- */
+.music-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.music-row { display: grid; grid-template-columns: auto 1fr 150px auto auto; gap: 8px; align-items: center; padding: 6px 8px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; }
+.music-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.music-row select { padding: 5px 8px; font-size: 12.5px; }
+
+/* ---------- Ý tưởng AI ---------- */
+.ideas-head { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.idea-seen { background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; font-size: 13px; margin-bottom: 12px; }
+.idea-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.idea-card { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+.idea-card:hover { border-color: #3b4252; }
+.idea-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin-bottom: 4px; }
+.idea-mood { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.idea-card .field { margin: 6px 0; }
+.idea-card textarea { font-size: 13px; }
+.idea-words.over { color: var(--warn); }
+.idea-mute { align-self: end; margin-bottom: 14px; }

@@ -34,12 +34,17 @@ def _pick_text(segs: list[dict], t: float) -> str:
     return cur["text"]
 
 
-def make(job: dict | None, o: dict, t: float | None) -> dict:
+def make(job: dict | None, o: dict, t: float | None, upload: Path | None = None) -> dict:
+    """upload = file vừa kéo thả vào (chưa bấm xử lý) để xem trước ngay."""
     o = {**settings_mod.DEFAULT_OPTIONS, **o}
     src = None
     if job:
         wd = pipeline.work_dir(job["id"])
         src = download.find_source(wd)
+    elif upload is not None and upload.exists():
+        wd = WORK / "_preview"
+        wd.mkdir(parents=True, exist_ok=True)
+        src = upload
     if src is None:
         wd = WORK / "_preview"
         wd.mkdir(parents=True, exist_ok=True)

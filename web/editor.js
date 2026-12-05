@@ -7,15 +7,20 @@ const PV = { jobId: "", userPicked: false, t: null, data: null, busy: false, aga
   editing: null, collapsed: false };
 
 function fillPreviewJobs(list) {
-  const usable = list.filter((j) => j.has_thumb);
+  if (typeof autoOpenReview === "function") autoOpenReview(list);
+  // Nguồn xem trước: file vừa kéo thả (chưa xử lý) trước, rồi tới các video trong hàng đợi đã tải xong
+  const uploads = pendingFiles.filter((f) => f.path).reverse()
+    .map((f) => [`upload:${f.path}`, `📁 ${f.name} (vừa thêm)`]);
+  const jobs = list.filter((j) => j.has_thumb)
+    .map((j) => [j.id, j.meta?.title || j.source_info?.title || j.title || "video"]);
+  const cands = [...uploads, ...jobs];
   if (PV.editing && !list.some((j) => j.id === PV.editing)) stopLayoutEdit();
-  if (PV.jobId && !usable.some((j) => j.id === PV.jobId)) { PV.jobId = ""; PV.userPicked = false; PV.t = null; schedulePreview(0); }
+  if (PV.jobId && !cands.some(([v]) => v === PV.jobId)) { PV.jobId = ""; PV.userPicked = false; PV.t = null; schedulePreview(0); }
   if (!PV.userPicked && !PV.editing) {
-    const first = usable[0]?.id || "";
+    const first = cands[0]?.[0] || "";
     if (first !== PV.jobId) { PV.jobId = first; PV.t = null; schedulePreview(0); }
   }
-  const opts = [["", "Khung mẫu (chưa có video)"],
-    ...usable.map((j) => [j.id, j.meta?.title || j.source_info?.title || j.title || "video"])];
+  const opts = [["", "Khung mẫu (chưa có video)"], ...cands];
   const sel = $("#pvJob");
   const key = JSON.stringify(opts) + "|" + PV.jobId;
   if (sel.dataset.key === key) return;
@@ -35,7 +40,9 @@ async function runPreview() {
   PV.busy = true;
   $("#pvBusy").hidden = false;
   try {
-    const d = await api("/api/preview", { method: "POST", json: { job_id: PV.jobId || null, options: readOptions(), t: PV.t } });
+    const up = PV.jobId.startsWith("upload:") ? PV.jobId.slice(7) : null;
+    const d = await api("/api/preview", { method: "POST", json: {
+      job_id: up ? null : PV.jobId || null, upload_path: up, options: readOptions(), t: PV.t } });
     PV.data = d;
     PV.t = d.t;
     $("#pvImg").src = d.image;
@@ -46,7 +53,8 @@ async function runPreview() {
     $("#pvTimeOut").textContent = fmtTime(d.t);
     $("#pvNote").textContent = !d.has_source
       ? "Chưa có video nào nên đang dùng khung mẫu. Thêm video vào hàng đợi để xem trên hình thật."
-      : d.cover_auto ? "Vùng làm mờ (cam) đang do tool tự tìm. Kéo nó là chuyển sang chỉnh tay." : "";
+      : d.cover_auto ? "Vùng che chữ gốc (cam) đang do tool tự tìm. Kéo nó là chuyển sang chỉnh tay."
+      : PV.jobId.startsWith("upload:") ? "Video vừa thêm, chưa xử lý: phụ đề đang là chữ mẫu; vị trí chữ gốc sẽ được tự tìm khi xử lý." : "";
     drawHandles();
   } catch (err) {
     $("#pvNote").textContent = "Không dựng được ảnh xem trước: " + err.message;
@@ -116,7 +124,7 @@ function drawHandles() {
     const [sx, sy, sw, sh] = d.src_rect;
     const c = d.cover;
     const x0 = Math.max(0, sx + (c.x ?? 0) * sw), x1 = Math.min(W, sx + ((c.x ?? 0) + (c.w ?? 1)) * sw);
-    addHandle("cover", "Vùng làm mờ", { x: x0, y: sy + c.y * sh, w: x1 - x0, h: c.h * sh },
+    addHandle("cover", "Vùng che chữ gốc", { x: x0, y: sy + c.y * sh, w: x1 - x0, h: c.h * sh },
       (g, dx, dy, mode) => mode === "resize"
         ? { ...g, h: clamp(g.h + dy, sh * 0.02, sh * 0.4) }
         : { ...g, y: clamp(g.y + dy, sy, sy + sh - g.h) },
@@ -168,24 +176,71 @@ function setCollapsed(on) {
   if (!on) schedulePreview(0);
 }
 
-function startLayoutEdit(j) {
+function startLayoutEdit(j, { quiet = false } = {}) {
   writeOptions({ ...(j.options || {}) });
   PV.editing = j.id;
+  PV.editingJob = j;
   PV.jobId = j.id;
   PV.userPicked = true;
   PV.t = null;
+  const firstTime = j.status === "review";
   $("#pvEditing").hidden = false;
   $("#pvEditingTitle").textContent = j.meta?.title || j.title;
+  $("#pvSteps").hidden = !firstTime;
+  $("#pvRerender").textContent = firstTime ? "✅ Xuất video" : "↻ Xuất lại video này";
+  $("#pvHook").value = j.meta?.hook || "";
+  $("#pvHook").placeholder = j.meta?.title ? `Để trống = "${j.meta.title}"` : "Để trống = dùng tiêu đề";
   fillPreviewJobs(lastJobs);
   if (PV.collapsed) setCollapsed(false);
   schedulePreview(0);
-  toast("Đã nạp tùy chọn của video này vào cột trái — kéo thả trên hình rồi bấm Xuất lại", "ok");
+  if (!quiet) toast(firstTime ? "Video đã sẵn sàng để chỉnh — sửa xong bấm ✅ Xuất video"
+    : "Đã nạp tùy chọn của video này vào cột trái — kéo thả trên hình rồi bấm Xuất lại", "ok");
   $("#previewPanel").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+async function openLayoutEdit(id, opts) {
+  try { startLayoutEdit(await api(`/api/jobs/${id}`), opts); }
+  catch (err) { toast(err.message, "error"); }
+}
+
+// Video vừa dừng ở bước chỉnh sửa → tự mở trên khung xem trước (mỗi video một lần)
+const autoOpened = new Set();
+function autoOpenReview(list) {
+  for (const j of list) {
+    if (j.status !== "review") autoOpened.delete(j.id);
+  }
+  if (PV.editing) return;
+  const j = list.find((x) => x.status === "review" && !x.await_clips && !autoOpened.has(x.id));
+  if (!j) return;
+  autoOpened.add(j.id);
+  api(`/api/jobs/${j.id}`).then((d) => {
+    const speech = (d.segments || []).some((x) => !x.narr && (x.text || "").trim());
+    if (d.ideas?.ideas?.length && !d.script && !speech) {
+      openJob(d.id, "ideas");
+      toast("Video không lời: AI đã gợi ý 3 phương án — chọn một phương án để lồng tiếng & phụ đề", "ok");
+    } else startLayoutEdit(d);
+  }).catch(() => {});
+}
+
 function stopLayoutEdit() {
+  if (PV.editing) autoOpened.add(PV.editing);
   PV.editing = null;
+  PV.editingJob = null;
   $("#pvEditing").hidden = true;
+}
+
+// Lưu chữ hook đang sửa trong thanh chỉnh sửa (giữ nguyên tiêu đề / mô tả / hashtag)
+async function saveHook(notify = false) {
+  const j = PV.editingJob;
+  if (!j) return;
+  const hook = $("#pvHook").value.trim();
+  if (hook === (j.meta?.hook || "")) { if (notify) toast("Chữ hook không đổi"); return; }
+  const m = j.meta || {};
+  await api(`/api/jobs/${j.id}/meta`, { method: "POST", json: {
+    title: m.title || "", caption: m.caption || "", hashtags: m.hashtags || [], hook } });
+  j.meta = { ...m, hook };
+  schedulePreview(0);
+  if (notify) toast("Đã lưu chữ hook", "ok");
 }
 
 function initPreview() {
@@ -203,12 +258,17 @@ function initPreview() {
   $("#pvRerender").addEventListener("click", async () => {
     if (!PV.editing) return;
     try {
+      await saveHook();
       await api(`/api/jobs/${PV.editing}/rerender`, { method: "POST", json: { options: readOptions() } });
-      toast("Đang xuất lại video với bố cục mới…", "ok");
+      toast(PV.editingJob?.status === "review" ? "Đang lồng tiếng & xuất video…" : "Đang xuất lại video với bố cục mới…", "ok");
       stopLayoutEdit();
       refreshJobs();
     } catch (err) { toast(err.message, "error"); }
   });
+  $("#pvHookSave").addEventListener("click", () => saveHook(true));
+  $("#pvHook").addEventListener("keydown", (e) => { if (e.key === "Enter") saveHook(true); });
+  $("#pvEditSubs").addEventListener("click", () => PV.editing && openJob(PV.editing, "subs"));
+  $("#pvIdeas").addEventListener("click", () => PV.editing && openJob(PV.editing, "ideas"));
   $("#jmLayout").addEventListener("click", () => {
     const j = openJobData;
     if (!j) return;

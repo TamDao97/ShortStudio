@@ -29,10 +29,11 @@ DEFAULT_OPTIONS = {
     "pick_clips": False,         # dừng sau khi dịch để chọn đoạn cắt / chia nhỏ video dài
     "cover_orig_subs": True,     # làm mờ phụ đề gốc in sẵn trên hình
     "cover_mode": "auto",        # auto = tự tìm bằng OCR | manual = theo cover_y / cover_h
+    "cover_style": "erase",      # erase = xóa hẳn (nội suy từ viền) | box = xóa + dải tối | blur = làm mờ
     "cover_y": 74,               # % từ trên xuống (chế độ chỉnh tay)
     "cover_h": 14,               # % chiều cao (chế độ chỉnh tay)
     "sub_on_cover": True,        # đặt phụ đề Việt vào đúng chỗ phụ đề gốc
-    "review": False,             # dừng lại để duyệt phụ đề trước khi xuất
+    "review": True,              # dừng lại cho chỉnh sửa (phụ đề, hook, bố cục) trước khi lồng tiếng & xuất
     "dub": True,
     "voice": "vi-VN-HoaiMyNeural",
     "voice_rate": 10,            # %
@@ -51,6 +52,20 @@ DEFAULT_OPTIONS = {
     "mute_orig": False,          # tắt hẳn âm thanh gốc (thay bằng nhạc nền của mình)
     "auto_meta": True,
     "credit_source": True,
+    "channel": "",               # id hồ sơ kênh (chủ đề, giọng văn, hashtag… để AI viết đúng chất kênh)
+    "auto_ideas": True,          # video không lời: AI xem hình rồi gợi ý sẵn 3 phương án lời bình / hook / caption
+}
+
+# Nhãn cảm xúc cho thư viện nhạc (AI chọn nhạc theo nhãn này)
+MUSIC_MOODS = {
+    "vui_tuoi": "Vui tươi",
+    "soi_dong": "Sôi động",
+    "hai_huoc": "Hài hước",
+    "hoi_hop": "Hồi hộp",
+    "bi_an": "Bí ẩn",
+    "cam_dong": "Cảm động",
+    "thu_gian": "Nhẹ nhàng, thư giãn",
+    "hung_trang": "Hùng tráng",
 }
 
 SECRET_KEYS = ("anthropic_api_key", "google_api_key")
@@ -69,6 +84,11 @@ DEFAULT_SETTINGS = {
     "x264_preset": "medium",
     "crf": 20,
     "default_hashtags": "#xuhuong #fyp",
+    "vision_model": "moondream",  # AI miễn phí xem hình (Ollama, ~1,7 GB) — dùng khi không có key Claude
+    # Hồ sơ kênh: [{id, name, topic, audience, tone, persona, cta, hashtags, options: {...tùy chọn riêng}}]
+    "channels": [],
+    # Thư viện nhạc: [{id, path, name, mood}]
+    "music_library": [],
     "defaults": DEFAULT_OPTIONS,
 }
 
@@ -134,3 +154,20 @@ def public(s: dict) -> dict:
     out["output_dir_effective"] = str(output_dir(s))
     out["cookies_present"] = cookies_path(s) is not None
     return out
+
+
+def channel(s: dict, cid: str | None) -> dict | None:
+    """Hồ sơ kênh theo id (None nếu không chọn kênh)."""
+    if not cid:
+        return None
+    return next((c for c in s.get("channels") or [] if c.get("id") == cid), None)
+
+
+def channel_brief(ch: dict | None) -> str:
+    """Mô tả kênh gửi kèm cho AI (để viết đúng chủ đề, giọng văn của kênh)."""
+    if not ch:
+        return ""
+    rows = [("Channel name", ch.get("name")), ("Channel topic", ch.get("topic")), ("Target audience", ch.get("audience")),
+            ("Tone / style", ch.get("tone")), ("How the narrator addresses viewers", ch.get("persona")),
+            ("Call to action to end videos with", ch.get("cta"))]
+    return "\n".join(f"- {k}: {v}" for k, v in rows if (v or "").strip())

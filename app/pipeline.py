@@ -9,7 +9,7 @@ from . import ffmpeg
 from . import settings as settings_mod
 from .errors import Cancelled, UserError
 from .paths import WORK
-from .steps import download, ollama, render, separate, subtitles, textband, transcribe, translate, tts
+from .steps import download, ideas, ollama, render, separate, subtitles, textband, transcribe, translate, tts
 
 # (khóa, nhãn, trọng số tiến độ)
 STAGES = [
@@ -150,6 +150,28 @@ def _cut_clip(job: dict, wd: Path, ctx) -> Path:
     return src
 
 
+def _find_band(src: Path, media: dict, segs: list[dict], wd: Path, o: dict, ctx) -> dict | None:
+    """Vị trí phụ đề gốc in sẵn trên hình (OCR), lưu đệm ở textband.json."""
+    if not (o.get("cover_orig_subs") and o.get("cover_mode", "auto") == "auto"):
+        return None
+    tb_file = wd / "textband.json"
+    if tb_file.exists():
+        return json.loads(tb_file.read_text("utf-8"))
+    detected = None
+    ctx.update(stage_label="Tìm phụ đề gốc trên hình")
+    ctx.log("Đang tìm vị trí phụ đề gốc trên hình (OCR)…")
+    try:
+        detected = textband.find(src, media["duration"], segs, ctx.log, cancel=ctx.cancel)
+        tb_file.write_text(json.dumps(detected), "utf-8")
+    except Cancelled:
+        raise
+    except Exception as e:  # OCR lỗi thì vẫn xuất video, chỉ không làm mờ
+        ctx.log(f"Không tìm được vị trí phụ đề gốc: {e}")
+    if not detected:
+        ctx.log("Không thấy phụ đề in sẵn trên hình → không làm mờ")
+    return detected
+
+
 def run(job: dict, ctx) -> str:
     s = settings_mod.load()
     o = {**settings_mod.DEFAULT_OPTIONS, **(job.get("options") or {})}
@@ -222,6 +244,7 @@ def run(job: dict, ctx) -> str:
                                 cancel=ctx.cancel, log=ctx.log)
             tr_file.write_text(json.dumps(tr, ensure_ascii=False, indent=1), "utf-8")
             wav.unlink(missing_ok=True)
+            transcribe.release()  # nhả ~1,5 GB RAM cho AI dịch / xem hình
         src_lang = tr.get("language")
         ctx.log(f"Nhận dạng được {len(tr['segments'])} câu thoại")
 
@@ -235,7 +258,7 @@ def run(job: dict, ctx) -> str:
             texts = lines
         elif provider == "claude":
             texts = translate.claude_lines(lines, api_key=s.get("anthropic_api_key", ""), model=s["claude_model"],
-                                           src_lang=src_lang, title=src_title, log=ctx.log)
+                                           src_lang=src_lang, title=src_title, log=ctx.log, cancel=ctx.cancel)
         elif provider == "google":
             texts = translate.google_lines(lines, api_key=s.get("google_api_key", ""), src_lang=src_lang, log=ctx.log)
         elif provider == "ollama":
@@ -243,7 +266,7 @@ def run(job: dict, ctx) -> str:
             ollama.ensure_model(url, model, log=ctx.log, on_progress=ctx.progress, cancel=ctx.cancel)
             t0 = time.time()
             texts = translate.ollama_lines(lines, url=url, model=model, src_lang=src_lang, title=src_title,
-                                           log=ctx.log, on_progress=ctx.progress)
+                                           log=ctx.log, on_progress=ctx.progress, cancel=ctx.cancel)
             ctx.log(f"Dịch xong sau {time.time() - t0:.0f}s")
         else:
             raise UserError(translate.MISSING_KEY_MSG)
@@ -259,7 +282,8 @@ def run(job: dict, ctx) -> str:
         ctx.stage("translate")
         if o.get("auto_meta", True):
             meta = translate.make_meta(provider=provider, s=s, source_title=src_title,
-                                       lines=[x["text"] for x in segs], log=ctx.log)
+                                       lines=[x["text"] for x in segs], log=ctx.log, cancel=ctx.cancel,
+                                       channel=settings_mod.channel(s, o.get("channel")))
         else:
             meta = {"title": safe_name(src_title, 100), "caption": "", "hashtags": []}
         hook = (job.get("source") or {}).get("hook")
@@ -269,14 +293,31 @@ def run(job: dict, ctx) -> str:
         job["meta"] = meta
         ctx.progress(1)
 
+    # ---------- Video không lời: AI xem hình, gợi ý sẵn 3 phương án (lời bình, hook, caption, nhạc) ----------
+    has_speech = any(not x.get("narr") and (x.get("text") or "").strip() for x in segs)
+    if o.get("review") and o.get("auto_ideas", True) and not has_speech and not job.get("ideas") \
+            and not job.get("approved") and not o.get("pick_clips"):
+        ctx.update(stage_label="AI đang xem video & nghĩ ý tưởng")
+        try:
+            res = ideas.generate(src=src, media=media, o=o, s=s, segs=segs, title=src_title, log=ctx.log,
+                                 cancel=ctx.cancel)
+            ctx.update(ideas=res)
+            job["ideas"] = res
+        except Cancelled:
+            raise
+        except Exception as e:  # gợi ý lỗi thì vẫn cho chỉnh sửa / xuất bình thường
+            ctx.log(f"Chưa gợi ý được ý tưởng: {e}")
+
     # ---------- Dừng để chọn đoạn cắt (video dài) ----------
     if o.get("pick_clips") and not job.get("approved") and job["source"]["type"] != "clip":
         ctx.log("Đã dịch xong. Đang chờ bạn chọn đoạn cần cắt (nút \"✂ Chọn đoạn cắt\")")
         return "clips"
 
     # ---------- Dừng để duyệt ----------
-    if o.get("review") and segs and not job.get("approved"):
-        ctx.log("Đã dịch xong. Đang chờ bạn duyệt/sửa phụ đề rồi bấm \"Duyệt & xuất video\"")
+    if o.get("review") and not job.get("approved"):
+        # tìm sẵn vùng chữ gốc để khung xem trước hiện đúng như video sẽ xuất
+        _find_band(src, media, segs, wd, o, ctx)
+        ctx.log("Đã chuẩn bị xong. Chỉnh phụ đề, hook, bố cục trên khung xem trước rồi bấm \"✅ Xuất video\"")
         return "review"
 
     # ---------- 4. Lồng tiếng ----------
@@ -312,21 +353,7 @@ def run(job: dict, ctx) -> str:
 
     # ---------- 5. Tìm phụ đề gốc trên hình + phụ đề Việt + xuất video ----------
     ctx.stage("render")
-    detected = None
-    if o.get("cover_orig_subs") and o.get("cover_mode", "auto") == "auto":
-        tb_file = wd / "textband.json"
-        if tb_file.exists():
-            detected = json.loads(tb_file.read_text("utf-8"))
-        else:
-            ctx.update(stage_label="Tìm phụ đề gốc trên hình")
-            ctx.log("Đang tìm vị trí phụ đề gốc trên hình (OCR)…")
-            try:
-                detected = textband.find(src, media["duration"], segs, ctx.log, cancel=ctx.cancel)
-                tb_file.write_text(json.dumps(detected), "utf-8")
-            except Exception as e:  # OCR lỗi thì vẫn xuất video, chỉ không làm mờ
-                ctx.log(f"Không tìm được vị trí phụ đề gốc: {e}")
-            if not detected:
-                ctx.log("Không thấy phụ đề in sẵn trên hình → không làm mờ")
+    detected = _find_band(src, media, segs, wd, o, ctx)
     cover = render.cover_band(o, detected)
 
     ass_name = None

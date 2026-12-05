@@ -152,7 +152,8 @@ def build_voice_track(segs: list[dict], *, voice: str, rate: int, total: float, 
         h = hashlib.sha1(key.encode("utf-8")).hexdigest()[:16]
         p = cache / f"{h}.mp3"
         files.append(p)
-        if not p.exists():
+        # giọng đọc tạo từ bản cũ chưa có mốc từng từ (.json) → tạo lại để chữ chạy khớp giọng
+        if not p.exists() or not p.with_suffix(".json").exists():
             jobs.append((text, v, p))
 
     if skipped_cjk:

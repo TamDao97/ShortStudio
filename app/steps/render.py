@@ -77,6 +77,41 @@ def logo_xy(o: dict, W: int, H: int) -> str:
     }.get(o.get("logo_pos"), f"main_w-overlay_w-{m}:{top}")
 
 
+COVER_SMOOTH_FRAMES = 8
+
+
+def _cover_chain(cur: str, style: str, sw: int, sh: int, bx: int, by: int, bw: int, bh: int) -> str:
+    """Chuỗi lọc che dải chữ gốc → [vcov].
+
+    erase: bỏ hẳn điểm ảnh trong dải, tô lại bằng màu nội suy từ hình ngay trên và ngay dưới dải
+           (chữ cũ không còn góp điểm ảnh nào nên không thể lộ bóng chữ).
+    box:   như erase rồi phủ thêm dải tối mờ (kiểu phụ đề nền đen).
+    blur:  cách cũ — thu nhỏ rồi phóng lại + làm nhòe (có thể còn thấy bóng chữ)."""
+    # Làm mượt theo thời gian (trung bình vài khung liền nhau) để vùng che không chập chờn theo nhiễu nén / chuyển động
+    smooth = f"tmix=frames={COVER_SMOOTH_FRAMES}"
+    if style == "blur":
+        return (f"{cur}split=2[cv0][cv1];"
+                f"[cv1]crop={bw}:{bh}:{bx}:{by},scale={max(2, bw // 16)}:{max(2, bh // 16)}:flags=area,"
+                f"scale={bw}:{bh}:flags=bicubic,gblur=sigma=8,{smooth}[cvb];"
+                f"[cv0][cvb]overlay={bx}:{by}[vcov]")
+    pad, gap = 8, 4  # lấy màu ở dải 8px, cách mép vùng che 4px (tránh viền / bóng của chữ gốc lấn ra ngoài)
+    top_ok, bot_ok = by - gap - pad >= 0, by + bh + gap + pad <= sh
+    if not (top_ok or bot_ok):  # dải chiếm gần hết chiều cao: không có viền để nội suy → làm mờ
+        return _cover_chain(cur, "blur", sw, sh, bx, by, bw, bh)
+    ty = by - gap - pad if top_ok else by + bh + gap  # thiếu một phía thì dùng phía còn lại
+    uy = by + bh + gap if bot_ok else by - gap - pad
+    # dải màu viền: gộp thành 1 hàng, thu nhỏ ngang (bỏ chi tiết nhỏ / sọc) rồi kéo giãn mượt ra cả vùng che
+    small = max(8, bw // 24)
+    edge = lambda y, lbl: (f"crop={bw}:{pad}:{bx}:{y},scale={small}:1:flags=area,"  # noqa: E731
+                           f"scale={bw}:{bh}:flags=bilinear,format=yuv444p[{lbl}]")
+    chain = (f"{cur}split=3[cv0][cvt][cvu];"
+             f"[cvt]{edge(ty, 'cve1')};[cvu]{edge(uy, 'cve2')};"
+             f"[cve1][cve2]blend=all_expr='A*(1-Y/H)+B*(Y/H)',{smooth},gblur=sigma=2")
+    if style == "box":
+        chain += ",drawbox=x=0:y=0:w=iw:h=ih:color=black@0.72:t=fill"
+    return chain + f"[cvb];[cv0][cvb]overlay={bx}:{by}[vcov]"
+
+
 def video_graph(media: dict, o: dict, wd: Path, ass_name: str | None, cover: dict | None, *, n_in: int = 1,
                 time_offset: float | None = None, log=None) -> tuple[list, list, int]:
     """Chuỗi lọc hình (nguồn là [0:v]) → nhãn [vout]. Trả về (input thêm, chuỗi lọc, số input)."""
@@ -89,22 +124,17 @@ def video_graph(media: dict, o: dict, wd: Path, ass_name: str | None, cover: dic
         chains.append(f"{cur}setpts=PTS-STARTPTS+{time_offset:.3f}/TB[vts]")
         cur = "[vts]"
 
-    # 1) Làm mờ dải phụ đề gốc (tọa độ theo video nguồn). Thu nhỏ 12 lần rồi phóng lại → chữ không thể đọc được.
+    # 1) Che dải phụ đề gốc (tọa độ theo video nguồn)
     if cover:
         sw, sh = int(media["width"]) // 2 * 2, int(media["height"]) // 2 * 2
         by = int(sh * cover["y"]) // 2 * 2
         bh = min(max(8, int(sh * cover["h"]) // 2 * 2), sh - by)
         bx = int(sw * cover.get("x", 0.0)) // 2 * 2
         bw = min(max(16, int(sw * cover.get("w", 1.0)) // 2 * 2), sw - bx)
-        chains.append(
-            f"{cur}split=2[cv0][cv1];"
-            f"[cv1]crop={bw}:{bh}:{bx}:{by},scale={max(2, bw // 12)}:{max(2, bh // 12)}:flags=area,"
-            f"scale={bw}:{bh}:flags=bicubic,gblur=sigma=6[cvb];"
-            f"[cv0][cvb]overlay={bx}:{by}[vcov]"
-        )
+        chains.append(_cover_chain(cur, o.get("cover_style", "erase"), sw, sh, bx, by, bw, bh))
         cur = "[vcov]"
         if log:
-            log(f"Làm mờ phụ đề gốc ở {cover['y'] * 100:.0f}–{(cover['y'] + cover['h']) * 100:.0f}% chiều cao")
+            log(f"Che phụ đề gốc ở {cover['y'] * 100:.0f}–{(cover['y'] + cover['h']) * 100:.0f}% chiều cao")
 
     # 2) Khung hình
     frame = o.get("frame", "fill_blur")

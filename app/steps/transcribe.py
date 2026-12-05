@@ -42,6 +42,13 @@ def get_model(name: str, threads: int, log):
         return _model
 
 
+def release():
+    """Nhả mô hình nhận dạng giọng nói khỏi RAM (máy ít RAM cần chỗ cho AI dịch / xem hình)."""
+    global _model, _model_name
+    with _lock:
+        _model, _model_name = None, None
+
+
 def run(wav_path, *, lang: str | None, model_name: str, threads: int, on_progress, cancel, log) -> dict:
     from .. import ffmpeg
 
