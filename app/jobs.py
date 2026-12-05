@@ -50,7 +50,7 @@ class Ctx:
         base = sum(w for _, _, w in pipeline.STAGES[:idx])
         w = pipeline.STAGES[idx][2]
         pct = 100 * (base + w * max(0.0, min(1.0, frac))) / TOTAL_W
-        self.mgr._set(self.jid, progress=round(pct, 1),
+        self.mgr._set(self.jid, _soft=frac < 1, progress=round(pct, 1),
                       stage_label=f"{STAGE_LABEL[self._stage]} {int(frac * 100)}%" if frac < 1 else STAGE_LABEL[self._stage])
 
     def update(self, **fields):
@@ -65,6 +65,8 @@ class JobManager:
         self.q: "queue.Queue[str]" = queue.Queue()
         self.cancels: dict[str, threading.Event] = {}
         self._dirty = False
+        self._soft_dirty = False  # chỉ đổi % tiến độ: không cần ghi đĩa ngay
+        self._last_save = 0.0
         self._load()
 
     # ---------- lưu / nạp ----------
@@ -86,10 +88,11 @@ class JobManager:
     def _save_loop(self):
         while True:
             time.sleep(1.0)
-            if not self._dirty:
+            if not (self._dirty or (self._soft_dirty and time.time() - self._last_save > 10)):
                 continue
             with self.lock:
-                self._dirty = False
+                self._dirty = self._soft_dirty = False
+                self._last_save = time.time()
                 data = [self.jobs[i] for i in self.order if i in self.jobs]
                 text = json.dumps(data, ensure_ascii=False)
             tmp = JOBS_FILE.with_suffix(".tmp")
@@ -104,12 +107,15 @@ class JobManager:
         threading.Thread(target=self._worker, daemon=True).start()
 
     # ---------- tiện ích nội bộ ----------
-    def _set(self, jid, **fields):
+    def _set(self, jid, _soft=False, **fields):
         with self.lock:
             j = self.jobs.get(jid)
             if j:
                 j.update(fields)
-                self._dirty = True
+                if _soft:
+                    self._soft_dirty = True
+                else:
+                    self._dirty = True
 
     def _log(self, jid, msg):
         with self.lock:

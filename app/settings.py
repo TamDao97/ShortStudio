@@ -75,6 +75,7 @@ DEFAULT_SETTINGS = {
     "google_api_key": "",
     "claude_model": "claude-opus-5-5",
     "ollama_model": "qwen3:8b",
+    "ollama_fit_ram": True,      # máy dưới 12 GB RAM: tự dùng Qwen3 4B (8B không vừa RAM → chậm, máy đơ)
     "ollama_url": "http://127.0.0.1:11434",
     "whisper_model": "large-v3-turbo",
     "cpu_threads": 0,

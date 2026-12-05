@@ -99,7 +99,7 @@ def suggest(segs: list[dict], duration: float, *, provider: str, s: dict, target
         data = translate._claude_json(s.get("anthropic_api_key", ""), s["claude_model"], CLIPS_SYSTEM, user,
                                       _SCHEMA, effort="medium")
     elif provider == "ollama":
-        url, model = s.get("ollama_url") or ollama.DEFAULT_URL, s.get("ollama_model") or "qwen3:8b"
+        url, model = s.get("ollama_url") or ollama.DEFAULT_URL, ollama.text_model(s)
         ollama.ensure_model(url, model, log=log)
         data = ollama.chat_json(url, model, CLIPS_SYSTEM, user, _SCHEMA)
     else:

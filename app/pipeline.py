@@ -150,6 +150,11 @@ def _cut_clip(job: dict, wd: Path, ctx) -> Path:
     return src
 
 
+def _free_ai_ram(s: dict):
+    """Nhả AI dịch (Qwen3 ~5–6 GB) khỏi RAM trước các bước nặng, tránh máy ít RAM phải dùng ổ cứng làm RAM."""
+    ollama.unload_all(s.get("ollama_url") or ollama.DEFAULT_URL)
+
+
 def _find_band(src: Path, media: dict, segs: list[dict], wd: Path, o: dict, ctx) -> dict | None:
     """Vị trí phụ đề gốc in sẵn trên hình (OCR), lưu đệm ở textband.json."""
     if not (o.get("cover_orig_subs") and o.get("cover_mode", "auto") == "auto"):
@@ -167,6 +172,8 @@ def _find_band(src: Path, media: dict, segs: list[dict], wd: Path, o: dict, ctx)
         raise
     except Exception as e:  # OCR lỗi thì vẫn xuất video, chỉ không làm mờ
         ctx.log(f"Không tìm được vị trí phụ đề gốc: {e}")
+    finally:
+        textband.release()  # nhả mô hình OCR khỏi RAM
     if not detected:
         ctx.log("Không thấy phụ đề in sẵn trên hình → không làm mờ")
     return detected
@@ -239,6 +246,7 @@ def run(job: dict, ctx) -> str:
             ffmpeg.run(["-i", str(src), "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(wav)],
                        cancel=ctx.cancel)
             lang = None if o["source_lang"] == "auto" else o["source_lang"]
+            _free_ai_ram(s)  # AI dịch của video trước có thể còn nằm trong RAM
             tr = transcribe.run(wav, lang=lang, model_name=s.get("whisper_model", "large-v3-turbo"),
                                 threads=int(s.get("cpu_threads") or 0), on_progress=ctx.progress,
                                 cancel=ctx.cancel, log=ctx.log)
@@ -262,7 +270,10 @@ def run(job: dict, ctx) -> str:
         elif provider == "google":
             texts = translate.google_lines(lines, api_key=s.get("google_api_key", ""), src_lang=src_lang, log=ctx.log)
         elif provider == "ollama":
-            url, model = s.get("ollama_url") or ollama.DEFAULT_URL, s.get("ollama_model") or "qwen3:8b"
+            url, model = s.get("ollama_url") or ollama.DEFAULT_URL, ollama.text_model(s)
+            if model != (s.get("ollama_model") or "qwen3:8b"):
+                ctx.log(f"Máy có {ollama.total_ram_gb():.0f} GB RAM → dùng {model} cho nhẹ "
+                        f"(tắt được trong ⚙ Cài đặt)")
             ollama.ensure_model(url, model, log=ctx.log, on_progress=ctx.progress, cancel=ctx.cancel)
             t0 = time.time()
             texts = translate.ollama_lines(lines, url=url, model=model, src_lang=src_lang, title=src_title,
@@ -307,6 +318,9 @@ def run(job: dict, ctx) -> str:
             raise
         except Exception as e:  # gợi ý lỗi thì vẫn cho chỉnh sửa / xuất bình thường
             ctx.log(f"Chưa gợi ý được ý tưởng: {e}")
+
+    if provider == "ollama" or o.get("auto_ideas", True):
+        _free_ai_ram(s)  # dịch / viết nội dung xong → nhả AI cho xem trước, tách giọng, xuất video
 
     # ---------- Dừng để chọn đoạn cắt (video dài) ----------
     if o.get("pick_clips") and not job.get("approved") and job["source"]["type"] != "clip":

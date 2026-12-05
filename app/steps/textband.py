@@ -29,6 +29,13 @@ def _get_engine():
         return _engine
 
 
+def release():
+    """Nhả mô hình OCR khỏi RAM (chỉ dùng vài giây mỗi video)."""
+    global _engine
+    with _lock:
+        _engine = None
+
+
 def _grab(src, t: float, W: int = GRAB_W):
     out = subprocess.run(
         [ffmpeg.require("ffmpeg"), "-v", "error", "-ss", f"{max(0.0, t):.2f}", "-i", str(src), "-frames:v", "1",

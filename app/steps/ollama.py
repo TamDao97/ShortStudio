@@ -5,6 +5,7 @@ import os
 import shutil
 import socket
 import subprocess
+import threading
 import time
 from pathlib import Path
 from urllib.parse import urlparse
@@ -66,8 +67,14 @@ def ensure_running(url: str, log) -> None:
     if not e:
         raise UserError("Chưa cài Ollama (AI dịch miễn phí). Chạy CaiDat.bat, hoặc tải tại ollama.com, rồi bấm Thử lại.")
     log("Đang khởi động Ollama…")
+    # Tiết kiệm RAM: chỉ 1 mô hình, 1 yêu cầu một lúc (mỗi yêu cầu song song nhân thêm một bộ nhớ ngữ cảnh),
+    # nén bộ nhớ ngữ cảnh 8 bit (giảm ~nửa, gần như không ảnh hưởng chất lượng dịch)
+    env = {**os.environ}
+    for k, v in (("OLLAMA_NUM_PARALLEL", "1"), ("OLLAMA_MAX_LOADED_MODELS", "1"),
+                 ("OLLAMA_FLASH_ATTENTION", "1"), ("OLLAMA_KV_CACHE_TYPE", "q8_0")):
+        env.setdefault(k, v)
     subprocess.Popen([e, "serve"], creationflags=_FLAGS, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                     stdin=subprocess.DEVNULL, close_fds=True)
+                     stdin=subprocess.DEVNULL, close_fds=True, env=env)
     for _ in range(40):
         time.sleep(0.5)
         if is_up(url):
@@ -127,6 +134,76 @@ def total_ram_gb() -> float:
         return 0.0
 
 
+LOW_RAM_GB = 12  # dưới mức này Qwen3 8B (~5,7 GB khi chạy) không vừa RAM cùng Windows + trình duyệt
+
+
+def text_model(s: dict) -> str:
+    """Mô hình viết chữ (dịch, tiêu đề, chọn đoạn, ý tưởng): máy ít RAM tự dùng Qwen3 4B nếu bật tùy chọn."""
+    chosen = s.get("ollama_model") or "qwen3:8b"
+    if s.get("ollama_fit_ram", True) and chosen in ("qwen3:8b", "qwen3:14b") and 0 < total_ram_gb() < LOW_RAM_GB:
+        return "qwen3:4b"
+    return chosen
+
+
+# ---------- Hạ ưu tiên tiến trình chạy mô hình ----------
+# Ollama tự đặt tiến trình chạy mô hình ở mức "trên bình thường" → chiếm CPU hơn cả trình duyệt, máy bị đơ.
+_RUNNER_NAMES = {"llama-server.exe", "ollama_llama_server.exe", "ollama.exe"}
+
+
+def lower_runner_priority() -> None:
+    """Đặt các tiến trình của Ollama về mức "dưới bình thường" (chỉ Windows; lỗi thì bỏ qua)."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+        class PROCESSENTRY32W(ctypes.Structure):
+            _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
+                        ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wintypes.DWORD),
+                        ("cntThreads", wintypes.DWORD), ("th32ParentProcessID", wintypes.DWORD),
+                        ("pcPriClassBase", ctypes.c_long), ("dwFlags", wintypes.DWORD),
+                        ("szExeFile", wintypes.WCHAR * 260)]
+
+        k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+        k32.CreateToolhelp32Snapshot.argtypes = (wintypes.DWORD, wintypes.DWORD)
+        k32.Process32FirstW.argtypes = k32.Process32NextW.argtypes = (wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W))
+        k32.OpenProcess.restype = wintypes.HANDLE
+        k32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+        k32.GetPriorityClass.argtypes = (wintypes.HANDLE,)
+        k32.SetPriorityClass.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+        k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+        BELOW_NORMAL, ACCESS = 0x4000, 0x0200 | 0x1000  # PROCESS_SET_INFORMATION | QUERY_LIMITED_INFORMATION
+
+        snap = k32.CreateToolhelp32Snapshot(0x2, 0)  # TH32CS_SNAPPROCESS
+        if not snap or snap == wintypes.HANDLE(-1).value:
+            return
+        pids = []
+        try:
+            e = PROCESSENTRY32W()
+            e.dwSize = ctypes.sizeof(e)
+            ok = k32.Process32FirstW(snap, ctypes.byref(e))
+            while ok:
+                if e.szExeFile.lower() in _RUNNER_NAMES:
+                    pids.append(e.th32ProcessID)
+                ok = k32.Process32NextW(snap, ctypes.byref(e))
+        finally:
+            k32.CloseHandle(snap)
+        for pid in pids:
+            h = k32.OpenProcess(ACCESS, False, pid)
+            if not h:
+                continue
+            try:
+                if k32.GetPriorityClass(h) not in (BELOW_NORMAL, 0x40):  # 0x40 = IDLE: đã thấp sẵn
+                    k32.SetPriorityClass(h, BELOW_NORMAL)
+            finally:
+                k32.CloseHandle(h)
+    except Exception:
+        pass
+
+
 def chat_text(url: str, model: str, prompt: str, *, images: list[str] | None = None, cancel=None,
               keep_alive="5m", num_ctx: int = 2048) -> str:
     """Hỏi đáp dạng chữ thường (dùng cho mô hình xem hình mô tả từng khung)."""
@@ -159,6 +236,11 @@ def unload_others(url: str, keep: str) -> None:
                 pass
 
 
+def unload_all(url: str) -> None:
+    """Nhả mọi mô hình Ollama khỏi RAM (trước các bước nặng: Whisper, tách giọng, xuất video)."""
+    unload_others(url, "")
+
+
 def _post(url: str, body: dict, cancel) -> tuple[int, str]:
     """POST /api/chat; bấm Hủy thì cắt kết nối ngay → Ollama cũng dừng tính, nhả máy cho việc khác."""
     u = urlparse(url)
@@ -174,17 +256,28 @@ def _post(url: str, body: dict, cancel) -> tuple[int, str]:
             conn.sock.shutdown(socket.SHUT_RDWR)
         conn.close()
 
+    # Trong lúc chờ: hạ ưu tiên tiến trình chạy mô hình (Ollama tạo mới mỗi lần nạp mô hình, ở mức "trên bình thường")
+    done = threading.Event()
+
+    def watch():
+        while True:
+            lower_runner_priority()
+            if done.wait(2.0):
+                return
+
+    threading.Thread(target=watch, daemon=True).start()
     try:
         return run_cancellable(call, cancel, on_cancel=abort)
     except (OSError, http.client.HTTPException) as e:
         raise UserError(f"Không kết nối được Ollama: {e}")
     finally:
+        done.set()
         if not (cancel is not None and cancel.is_set()):
             conn.close()
 
 
 def chat_json(url: str, model: str, system: str, user: str, schema: dict, *, num_ctx: int = 8192,
-              cancel=None, images: list[str] | None = None, keep_alive="15m", temperature: float = 0.2) -> dict:
+              cancel=None, images: list[str] | None = None, keep_alive="2m", temperature: float = 0.2) -> dict:
     """images = ảnh JPEG mã hóa base64 (cho mô hình xem hình); keep_alive=0 → nhả RAM ngay sau khi trả lời."""
     msg = {"role": "user", "content": user}
     if images:

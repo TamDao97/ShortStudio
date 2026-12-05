@@ -146,13 +146,15 @@ def run(src: Path, out: Path, *, on_progress, cancel, log) -> Path:
     if n == 0:
         raise UserError("Video không có âm thanh để tách giọng.")
     peak = float(np.abs(mix).max()) or 1.0
-    mix = mix / peak
 
     chunk = HOP * (DIM_T - 1)
     trim = N_FFT // 2
     gen = chunk - 2 * trim
     pad = (gen - n % gen) % gen
-    mixp = np.concatenate([np.zeros((2, trim), np.float32), mix, np.zeros((2, pad + trim), np.float32)], axis=1)
+    # ghi thẳng vào mảng đã đệm rồi bỏ bản gốc (video 10 phút: mỗi bản ~200 MB)
+    mixp = np.zeros((2, trim + n + pad + trim), np.float32)
+    np.divide(mix, peak, out=mixp[:, trim:trim + n])
+    del mix
     result = np.zeros((2, n + pad), dtype=np.float32)
     steps = list(range(0, n + pad, gen))
     log(f"Đang tách giọng gốc khỏi nhạc nền ({n / SR:.0f}s âm thanh)…")
@@ -163,11 +165,15 @@ def run(src: Path, out: Path, *, on_progress, cancel, log) -> Path:
         part = _run_chunk(sess, mixp[:, i:i + chunk])
         result[:, i:i + gen] = part[:, trim:trim + gen]
         on_progress(0.3 + 0.7 * (k + 1) / len(steps))
-    inst = np.clip(result[:, :n] * peak, -1.0, 1.0)
+    del mixp
+    inst = result[:, :n]
+    inst *= peak * 32767
+    np.clip(inst, -32767, 32767, out=inst)
     log(f"Tách giọng xong sau {time.time() - t0:.0f}s")
     release()
 
-    pcm = (inst.T * 32767).astype(np.int16)
+    pcm = inst.T.astype(np.int16)
+    del result, inst
     tmp = out.with_suffix(".tmp.wav")
     with wave.open(str(tmp), "wb") as w:
         w.setnchannels(2)

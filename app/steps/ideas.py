@@ -105,10 +105,8 @@ def _describe_local(frames, s: dict, log, cancel) -> str:
 
 
 def writer_model(s: dict) -> str:
-    """AI viết ý tưởng: máy dưới 12 GB RAM dùng Qwen3 4B (vừa RAM, nhanh); còn lại theo mô hình đã chọn."""
-    chosen = s.get("ollama_model") or "qwen3:8b"
-    ram = ollama.total_ram_gb()
-    return "qwen3:4b" if 0 < ram < 12 and chosen in ("qwen3:8b", "qwen3:14b") else chosen
+    """AI viết ý tưởng: cùng mô hình với bước dịch (máy ít RAM tự dùng Qwen3 4B) → không phải nạp lại."""
+    return ollama.text_model(s)
 
 
 def _clean(data: dict, ch: dict | None, budget: int) -> dict:

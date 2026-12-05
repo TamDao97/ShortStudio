@@ -508,7 +508,9 @@
           <option value="qwen3:14b">Qwen3 14B — dịch hay hơn, chậm (~9 GB)</option>
         </select>
       </label>
-      <p class="hint">Chạy ngay trên máy bạn, không tốn tiền, không giới hạn. Đổi mô hình thì lần chạy tới tool sẽ tự tải mô hình mới.</p>
+      <label class="check"><input type="checkbox" id="setOllamaFit"> Máy ít RAM (dưới 12 GB): tự dùng Qwen3 4B <small id="ramInfo"></small></label>
+      <p class="hint">Chạy ngay trên máy bạn, không tốn tiền, không giới hạn. Đổi mô hình thì lần chạy tới tool sẽ tự tải mô hình mới.
+        Qwen3 8B cần ~6 GB RAM khi chạy: máy 8 GB không chứa nổi nên phải dùng ổ cứng thay RAM, dịch rất chậm và cả máy bị đơ.</p>
 
       <h4>Claude AI (trả phí, dịch hay nhất)</h4>
       <label class="field"><span>API key Claude <small id="keyHint"></small></span>

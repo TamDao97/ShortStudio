@@ -541,6 +541,8 @@ function fillSettingsForm() {
   $("#gKeyHint").textContent = s.google_api_key_set ? `(đã lưu ${s.google_api_key_hint} — để trống nếu giữ nguyên)` : "(chưa có)";
   $("#setModel").value = s.claude_model;
   $("#setOllamaModel").value = s.ollama_model;
+  $("#setOllamaFit").checked = s.ollama_fit_ram !== false;
+  $("#ramInfo").textContent = HEALTH?.ram_gb ? `(máy này: ${HEALTH.ram_gb} GB)` : "";
   const ol = HEALTH?.ollama || {};
   $("#ollamaState").textContent = ol.model_ready ? "(đã sẵn sàng)" : ol.running ? "(Ollama đang chạy, chưa tải mô hình)"
     : ol.installed ? "(đã cài)" : "(chưa cài — chạy CaiDat.bat)";
@@ -561,6 +563,7 @@ $("#btnSettings").addEventListener("click", () => { fillSettingsForm(); $("#sett
 $("#btnSaveSettings").addEventListener("click", async () => {
   const body = {
     claude_model: $("#setModel").value, ollama_model: $("#setOllamaModel").value,
+    ollama_fit_ram: $("#setOllamaFit").checked,
     whisper_model: $("#setWhisper").value, x264_preset: $("#setPreset").value,
     crf: Number($("#setCrf").value), output_dir: $("#setOutput").value.trim(), default_hashtags: $("#setTags").value.trim(),
   };
@@ -609,8 +612,10 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal
   loadHealth();
   await refreshJobs();
   initPreview();
-  setInterval(refreshJobs, 1500);
-  setInterval(loadHealth, 30000);
+  // Tab bị ẩn / thu nhỏ: ngừng hỏi trạng thái (đỡ CPU cho cả trình duyệt lẫn tool), mở lại thì cập nhật ngay
+  setInterval(() => { if (!document.hidden) refreshJobs(); }, 1500);
+  setInterval(() => { if (!document.hidden) loadHealth(); }, 30000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshJobs(); });
 })();
 
 // Đánh dấu câu đã chọn giọng riêng

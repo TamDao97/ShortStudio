@@ -268,7 +268,7 @@ def make_meta(*, provider: str, s: dict, source_title: str, lines: list[str], lo
                 d = run_cancellable(lambda: _claude_json(s.get("anthropic_api_key", ""), s["claude_model"], META_SYSTEM,
                                                          user, _META_SCHEMA, effort="low"), cancel)
             else:
-                d = ollama.chat_json(s.get("ollama_url") or ollama.DEFAULT_URL, s.get("ollama_model") or "qwen3:8b",
+                d = ollama.chat_json(s.get("ollama_url") or ollama.DEFAULT_URL, ollama.text_model(s),
                                      META_SYSTEM, user, _META_SCHEMA, cancel=cancel)
             if _CJK.search(d.get("title", "") + d.get("caption", "")):
                 raise UserError("kết quả còn chữ nước ngoài")

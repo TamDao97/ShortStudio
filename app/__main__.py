@@ -14,6 +14,23 @@ def _port_busy() -> bool:
         return s.connect_ex((HOST, PORT)) == 0
 
 
+def _lower_priority():
+    """Chạy ở mức ưu tiên "dưới bình thường": Whisper, tách giọng, FFmpeg (tiến trình con thừa hưởng mức này)
+    vẫn dùng hết CPU khi máy rảnh, nhưng nhường ngay cho trình duyệt / ứng dụng khác → máy không bị đơ."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        k32 = ctypes.windll.kernel32
+        k32.GetCurrentProcess.restype = wintypes.HANDLE  # handle 64-bit: không khai báo thì ctypes cắt còn 32-bit
+        k32.SetPriorityClass.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+        k32.SetPriorityClass(k32.GetCurrentProcess(), 0x4000)  # BELOW_NORMAL_PRIORITY_CLASS
+    except Exception:
+        pass
+
+
 def main():
     no_browser = "--no-browser" in sys.argv
     if _port_busy():
@@ -21,6 +38,7 @@ def main():
         if not no_browser:
             webbrowser.open(URL)
         return
+    _lower_priority()
     import uvicorn
 
     from .server import app

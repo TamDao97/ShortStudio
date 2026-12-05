@@ -49,15 +49,24 @@ def require(name: str) -> str:
     return p
 
 
+_version_cache: dict[str, str] = {}
+
+
 def version() -> str | None:
+    """Giao diện hỏi 30 giây/lần → nhớ kết quả theo đường dẫn, không chạy lại ffmpeg mỗi lần."""
     p = find("ffmpeg")
     if not p:
         return None
+    if p in _version_cache:
+        return _version_cache[p]
     try:
         out = subprocess.run([p, "-version"], capture_output=True, text=True, creationflags=NO_WINDOW, timeout=10).stdout
-        return out.splitlines()[0].split(" Copyright")[0] if out else None
+        v = out.splitlines()[0].split(" Copyright")[0] if out else None
     except Exception:
         return None
+    if v:
+        _version_cache[p] = v
+    return v
 
 
 def probe(path) -> dict:
